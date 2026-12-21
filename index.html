@@ -1,0 +1,1681 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Steam Frame STL/GLB AR/VR Viewer – Naturstein Werkstatt</title>
+  <style>
+    body { margin: 0; background: #1a1a1a; color: #fff; font-family: sans-serif; overflow: hidden; }
+    #ui {
+      position: absolute; top: 14px; left: 14px; z-index: 10;
+      background: rgba(0, 0, 0, 0.88); padding: 14px 18px; border-radius: 10px;
+      max-width: 680px; max-height: calc(100vh - 95px); overflow-y: auto; line-height: 1.45;
+    }
+    .row { margin-top: 8px; display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
+    .label { font-size: 13px; color: #b2bec3; min-width: 175px; }
+    button {
+      background: #2f3542; color: #fff; border: 1px solid #57606f;
+      padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 13px;
+    }
+    button.active { background: #1e90ff; border-color: #1e90ff; font-weight: bold; }
+    button.finishBtn.active, button.libBtn.active { background: #009432; border-color: #009432; }
+    button.partBtn.active { background: #e67e22; border-color: #e67e22; font-weight: bold; }
+    input[type="range"] { width: 165px; cursor: pointer; }
+    #xrButton {
+      position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+      z-index: 10; padding: 14px 26px; font-size: 16px; font-weight: bold;
+      background: #1e90ff; border: none; border-radius: 8px; color: #fff;
+    }
+    #xrButton:disabled { background: #555; cursor: not-allowed; }
+    #statusLine { font-size: 13px; color: #7bed9f; margin-top: 9px; font-weight: bold; }
+    #dims { font-size: 13px; color: #a4b0be; margin-top: 3px; }
+    #help { font-size: 12px; color: #ced6e0; margin-top: 6px; }
+    #errBox { font-size: 12px; color: #ff6b81; margin-top: 5px; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="ui">
+    <div class="row" style="margin-top: 0;">
+      <span class="label"><strong>1. 3D-Modell (cm):</strong></span>
+      <input type="file" id="modelInput" accept=".stl,.glb,.gltf,.obj">
+    </div>
+
+    <div class="row" id="partsRow">
+      <span class="label"><strong>Bauteil wählen:</strong></span>
+      <div id="partsButtons" style="display: flex; gap: 6px; flex-wrap: wrap;"></div>
+    </div>
+
+    <div class="row" id="libraryRow">
+      <span class="label"><strong>Bibliothek (JSON):</strong></span>
+      <span id="libraryContent" style="font-size: 12px; color: #a4b0be;">Suche steine.json...</span>
+    </div>
+
+    <div class="row">
+      <span class="label"><strong>2. Color-Map (PNG/WebP):</strong></span>
+      <input type="file" id="texInput" accept=".png,.webp,image/png,image/webp">
+    </div>
+
+    <div class="row">
+      <span class="label"><strong>3. NormalGL-Map (PNG/WebP):</strong></span>
+      <input type="file" id="normalInput" accept=".png,.webp,image/png,image/webp">
+    </div>
+
+    <div class="row">
+      <span class="label"><strong>4. Roughness-Map (PNG/WebP):</strong></span>
+      <input type="file" id="roughnessInput" accept=".png,.webp,image/png,image/webp">
+      <button id="clearRoughnessBtn" title="Roughness-Map entfernen">×</button>
+    </div>
+
+    <div class="row">
+      <span class="label">Kachelgröße (1:1):</span>
+      <input type="range" id="tileSizeSlider" min="0.10" max="2.00" step="0.01" value="0.65">
+      <span id="tileSizeVal" style="font-size: 13px; color: #dfe4ea;">65 cm (0,65 m)</span>
+    </div>
+
+    <div class="row">
+      <span class="label">Bearbeitung &amp; Maserung:</span>
+      <button class="finishBtn active" data-finish="polished">Poliert</button>
+      <button class="finishBtn" data-finish="honed">Satiniert</button>
+      <button class="finishBtn" data-finish="rough">Spaltrau</button>
+      <button class="finishBtn" data-finish="pbr">PBR 1:1</button>
+      <button id="uvRotBtn" style="margin-left: 4px;">Maserung: 0° (+45°)</button>
+    </div>
+
+    <div class="row">
+      <span class="label">Kachelung &amp; Hilfen:</span>
+      <button id="wrapRepeat" class="active">Nahtlos</button>
+      <button id="wrapMirror">Gespiegelt</button>
+      <button id="plumbLockBtn" class="active" style="margin-left: 4px;">Lotrecht: AN</button>
+      <button id="dimFrameBtn" class="active">Maßrahmen: AN</button>
+      <button id="legendBtn">AR-Legende: AUS</button>
+    </div>
+
+    <div class="row">
+      <span class="label">CAD-Achse &amp; Drehen:</span>
+      <button id="cadAxisBtn" class="active" title="Wechselt zwischen CAD (Z-Oben) und WebGL (Y-Oben)">CAD: Z-Oben</button>
+      <button id="flip180Btn">Kopfstand 180°</button>
+      <button id="rotX">X +90°</button>
+      <button id="rotY">Y +90°</button>
+      <button id="rotZ">Z +90°</button>
+      <button id="rotReset">Reset</button>
+    </div>
+
+    <div class="row">
+      <span class="label">VR-Hintergrund:</span>
+      <button id="bgGreen" class="active">Grün (00FF00)</button>
+      <button id="bgBlack">Schwarz (000000)</button>
+    </div>
+
+    <div id="statusLine">Bereit – Modell laden &amp; Material pro Bauteil zuweisen</div>
+    <div id="dims">Maße (B×H×T): 30,0 × 30,0 × 30,0 cm</div>
+    <div id="help">AR/VR: <strong>Grip</strong> = Verschieben | <strong>L-Stick</strong> = Kachelgröße | <strong>L-Klick</strong> = Legende | <strong>R-Stick</strong> = Drehen | <strong>R-Klick</strong> = Bauteil | <strong>A</strong> = Maserung | <strong>B</strong> = Politur | <strong>X</strong> = Maßrahmen | <strong>Y</strong> = Bibliothek</div>
+    <div id="errBox"></div>
+  </div>
+
+  <button id="xrButton" disabled>Prüfe WebXR...</button>
+
+  <script>
+    setTimeout(() => {
+      const btn = document.getElementById('xrButton');
+      if (btn && btn.textContent === 'Prüfe WebXR...') {
+        btn.textContent = 'Skript lädt nicht – Tab schließen & neu öffnen';
+        document.getElementById('errBox').textContent = 'Hinweis: Three.js wurde nicht geladen (Internet/CDN prüfen).';
+      }
+    }, 5000);
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    // =========================================================================
+    // 1. ALLE DOM-ELEMENTE & ZUSTANDSVARIABLEN ZUERST INITIALISIEREN
+    // =========================================================================
+    const errBox = document.getElementById('errBox');
+    const partsButtonsEl = document.getElementById('partsButtons');
+    const libraryContentEl = document.getElementById('libraryContent');
+    const tileSizeSlider = document.getElementById('tileSizeSlider');
+    const tileSizeVal = document.getElementById('tileSizeVal');
+    const uvRotBtn = document.getElementById('uvRotBtn');
+    const plumbLockBtn = document.getElementById('plumbLockBtn');
+    const dimFrameBtn = document.getElementById('dimFrameBtn');
+    const legendBtn = document.getElementById('legendBtn');
+    const cadAxisBtn = document.getElementById('cadAxisBtn');
+    const statusLine = document.getElementById('statusLine');
+    const dimsEl = document.getElementById('dims');
+    const xrBtn = document.getElementById('xrButton');
+
+    window.addEventListener('error', (e) => {
+      errBox.textContent = 'Fehler: ' + e.message;
+    });
+
+    const CM_TO_METERS = 0.01;
+    let rawSizeCm = new THREE.Vector3(30, 30, 30);
+    let modelParts = [];
+    let selectedPartIndex = 0; // -1 = Alle Bauteile gleichzeitig
+    let highlightTimeout = null;
+    let loadedModelRaw = null;
+    let cadZUp = true;
+    let dimFrameVisible = true;
+    let arLegendVisible = false;
+    let plumbLockEnabled = true;
+    let vrKeyColor = new THREE.Color(0x00ff00);
+    let stoneLibrary = [];
+    let currentLibIndex = -1;
+    let xrMode = 'immersive-vr';
+
+    // =========================================================================
+    // 2. SZENE, WEBXR-SUPERSAMPLING, LICHT & KONTAKTSCHATTEN
+    // =========================================================================
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.01, 100);
+    camera.position.set(0, 1.2, 1.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(window.devicePixelRatio);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 0.95;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.xr.enabled = true;
+    renderer.xr.setReferenceSpaceType('local-floor');
+    if (renderer.xr.setFramebufferScaleFactor) {
+      renderer.xr.setFramebufferScaleFactor(1.25);
+    }
+    document.body.appendChild(renderer.domElement);
+
+    const MAX_GPU_TEX = Math.min(4096, renderer.capabilities.maxTextureSize || 4096);
+    const MAX_ANISO = renderer.capabilities.getMaxAnisotropy();
+
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.35;
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, 0.3, -1.2);
+    controls.update();
+
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x444455, 0.78));
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.35);
+    keyLight.position.set(1.8, 4.2, 1.0);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.near = 0.5;
+    keyLight.shadow.camera.far = 12.0;
+    keyLight.shadow.camera.left = -2.2;
+    keyLight.shadow.camera.right = 2.2;
+    keyLight.shadow.camera.top = 2.2;
+    keyLight.shadow.camera.bottom = -2.2;
+    keyLight.shadow.bias = -0.0004;
+    keyLight.shadow.radius = 4.5;
+    scene.add(keyLight);
+    scene.add(keyLight.target);
+
+    const shadowPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.5, 4.5),
+      new THREE.ShadowMaterial({ opacity: 0.42 })
+    );
+    shadowPlane.rotation.x = -Math.PI / 2;
+    shadowPlane.position.set(0, 0.001, -1.2);
+    shadowPlane.receiveShadow = true;
+    scene.add(shadowPlane);
+
+    const modelGroup = new THREE.Group();
+    modelGroup.position.set(0, 0, -1.2);
+    scene.add(modelGroup);
+
+    const pivotGroup = new THREE.Group();
+    modelGroup.add(pivotGroup);
+
+    const dimFrameGroup = new THREE.Group();
+    modelGroup.add(dimFrameGroup);
+
+    // =========================================================================
+    // 3. AR-HUD & UMSCHALTBARE STEUERUNGS-LEGENDE (3D-ANZEIGE IM HEADSET)
+    // =========================================================================
+    function drawRoundedRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') {
+        ctx.roundRect(x, y, w, h, r);
+      } else {
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+      }
+    }
+
+    const hudCanvas = document.createElement('canvas');
+    hudCanvas.width = 1080;
+    hudCanvas.height = 270;
+    const hudCtx = hudCanvas.getContext('2d');
+
+    const hudTexture = new THREE.CanvasTexture(hudCanvas);
+    hudTexture.colorSpace = THREE.SRGBColorSpace;
+
+    const hudMaterial = new THREE.MeshBasicMaterial({
+      map: hudTexture,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+
+    const arHudMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.50, 0.125), hudMaterial);
+    arHudMesh.position.set(0, -0.21, -0.65);
+    arHudMesh.rotation.x = -0.22;
+    arHudMesh.renderOrder = 999;
+    arHudMesh.frustumCulled = false;
+
+    const legendCanvas = document.createElement('canvas');
+    legendCanvas.width = 1160;
+    legendCanvas.height = 760;
+    const legendCtx = legendCanvas.getContext('2d');
+
+    const legendTexture = new THREE.CanvasTexture(legendCanvas);
+    legendTexture.colorSpace = THREE.SRGBColorSpace;
+
+    const legendMaterial = new THREE.MeshBasicMaterial({
+      map: legendTexture,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+
+    const arLegendMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.367), legendMaterial);
+    arLegendMesh.position.set(0, 0.055, -0.66);
+    arLegendMesh.rotation.x = -0.04;
+    arLegendMesh.renderOrder = 1000;
+    arLegendMesh.frustumCulled = false;
+    arLegendMesh.visible = arLegendVisible;
+
+    let hudAttachedToCamera = null;
+
+    // =========================================================================
+    // 4. MATERIAL-PRESETS, METRISCHE UVs & 4K-BILD-LOADER
+    // =========================================================================
+    const FINISH_PRESETS = {
+      polished: { label: 'Poliert',   roughness: 0.18, clearcoat: 0.45, clearcoatRoughness: 0.14, normalStrength: 0.45 },
+      honed:    { label: 'Satiniert', roughness: 0.48, clearcoat: 0.08, clearcoatRoughness: 0.35, normalStrength: 0.85 },
+      rough:    { label: 'Spaltrau',  roughness: 0.88, clearcoat: 0.00, clearcoatRoughness: 1.00, normalStrength: 1.60 },
+      pbr:      { label: 'PBR 1:1',   roughness: 1.00, clearcoat: 0.00, clearcoatRoughness: 0.00, normalStrength: 1.00 }
+    };
+    const finishKeys = Object.keys(FINISH_PRESETS);
+
+    function createBaseStoneMaterial() {
+      return new THREE.MeshPhysicalMaterial({
+        color: 0x9e9b95,
+        roughness: 0.18,
+        metalness: 0.02,
+        clearcoat: 0.45,
+        clearcoatRoughness: 0.14,
+        reflectivity: 0.80,
+        normalScale: new THREE.Vector2(0.45, 0.45)
+      });
+    }
+
+    function disposeTextureIfUnused(texToDispose) {
+      if (!texToDispose) return;
+      const stillInUse = modelParts.some(p =>
+        p.material.map === texToDispose ||
+        p.material.normalMap === texToDispose ||
+        p.material.roughnessMap === texToDispose
+      );
+      if (!stillInUse) texToDispose.dispose();
+    }
+
+    function updateMaterialLabel(part) {
+      const segments = [];
+      segments.push(part.baseLabel || 'Standard-Oberfläche');
+      if (part.normalLabel) segments.push(part.normalLabel);
+      if (part.roughnessLabel) segments.push(part.roughnessLabel);
+      part.materialLabel = segments.join(' + ');
+    }
+
+    function updateMetricUVsForPart(part) {
+      const geometry = part.mesh.geometry;
+      if (!geometry || !geometry.attributes.position) return;
+
+      const pos = geometry.attributes.position;
+      const uvs = new Float32Array(pos.count * 2);
+      const factor = CM_TO_METERS / part.tileSizeMeters;
+      const rad = THREE.MathUtils.degToRad(part.uvRotationDeg);
+      const cos = Math.cos(rad);
+      const sin = Math.sin(rad);
+
+      const writeRotatedUV = (idx, rawU, rawV) => {
+        uvs[idx * 2] = rawU * cos - rawV * sin;
+        uvs[idx * 2 + 1] = rawU * sin + rawV * cos;
+      };
+
+      if (!geometry.index && pos.count % 3 === 0) {
+        const pA = new THREE.Vector3(), pB = new THREE.Vector3(), pC = new THREE.Vector3();
+        const cb = new THREE.Vector3(), ab = new THREE.Vector3();
+
+        for (let i = 0; i < pos.count; i += 3) {
+          pA.fromBufferAttribute(pos, i);
+          pB.fromBufferAttribute(pos, i + 1);
+          pC.fromBufferAttribute(pos, i + 2);
+
+          cb.subVectors(pC, pB);
+          ab.subVectors(pA, pB);
+          cb.cross(ab);
+
+          const nx = Math.abs(cb.x);
+          const ny = Math.abs(cb.y);
+          const nz = Math.abs(cb.z);
+
+          for (let k = 0; k < 3; k++) {
+            const idx = i + k;
+            const x = pos.getX(idx), y = pos.getY(idx), z = pos.getZ(idx);
+            if (nx >= ny && nx >= nz) writeRotatedUV(idx, z * factor, y * factor);
+            else if (ny >= nx && ny >= nz) writeRotatedUV(idx, x * factor, z * factor);
+            else writeRotatedUV(idx, x * factor, y * factor);
+          }
+        }
+      } else {
+        if (!geometry.attributes.normal) geometry.computeVertexNormals();
+        const norm = geometry.attributes.normal;
+        for (let i = 0; i < pos.count; i++) {
+          const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+          const nx = Math.abs(norm.getX(i)), ny = Math.abs(norm.getY(i)), nz = Math.abs(norm.getZ(i));
+          if (nx >= ny && nx >= nz) writeRotatedUV(i, z * factor, y * factor);
+          else if (ny >= nx && ny >= nz) writeRotatedUV(i, x * factor, z * factor);
+          else writeRotatedUV(i, x * factor, y * factor);
+        }
+      }
+
+      geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+      geometry.attributes.uv.needsUpdate = true;
+    }
+
+    function createSafeCanvasFromImage(img, maxDim = MAX_GPU_TEX) {
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, 0, 0, w, h);
+      return canvas;
+    }
+
+    function loadImageAsTexture(src, isColorMap, wrapMode, revokeAfterLoad = false) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => {
+          const safeCanvas = createSafeCanvasFromImage(img, MAX_GPU_TEX);
+          if (revokeAfterLoad) URL.revokeObjectURL(src);
+          const tex = new THREE.CanvasTexture(safeCanvas);
+          tex.wrapS = wrapMode;
+          tex.wrapT = wrapMode;
+          tex.colorSpace = isColorMap ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+          tex.anisotropy = MAX_ANISO;
+          tex.needsUpdate = true;
+          resolve({ tex, width: safeCanvas.width, height: safeCanvas.height });
+        };
+        img.onerror = () => {
+          if (revokeAfterLoad) URL.revokeObjectURL(src);
+          reject(new Error(`Bild konnte nicht geladen werden: ${src}`));
+        };
+        img.src = src;
+      });
+    }
+
+    // =========================================================================
+    // 5. HILFSFUNKTIONEN FÜR MASSE, MASSRAHMEN, HUD & STEUERUNGS-LEGENDE
+    // =========================================================================
+    function getTargetParts() {
+      if (modelParts.length === 0) return [];
+      if (selectedPartIndex === -1 || modelParts.length === 1) return modelParts;
+      return [modelParts[selectedPartIndex]];
+    }
+
+    function getPrimaryPart() {
+      if (modelParts.length === 0) return null;
+      return selectedPartIndex === -1 ? modelParts[0] : modelParts[selectedPartIndex];
+    }
+
+    function getOrientedDimensionsCm() {
+      const prevPos = modelGroup.position.clone();
+      const prevRot = modelGroup.rotation.clone();
+      modelGroup.position.set(0, 0, 0);
+      modelGroup.rotation.set(0, 0, 0);
+      modelGroup.updateMatrixWorld(true);
+
+      const box = new THREE.Box3().setFromObject(pivotGroup);
+
+      modelGroup.position.copy(prevPos);
+      modelGroup.rotation.copy(prevRot);
+      modelGroup.updateMatrixWorld(true);
+
+      if (box.isEmpty()) return rawSizeCm.clone();
+      const sizeMeters = new THREE.Vector3();
+      box.getSize(sizeMeters);
+      return sizeMeters.multiplyScalar(100);
+    }
+
+    function getDimensionSummaryCm() {
+      const dims = getOrientedDimensionsCm();
+      const sx = dims.x.toFixed(1).replace('.', ',');
+      const sy = dims.y.toFixed(1).replace('.', ',');
+      const sz = dims.z.toFixed(1).replace('.', ',');
+      return `${sx} × ${sy} × ${sz} cm`;
+    }
+
+    function refreshDimensionReadout() {
+      const primary = getPrimaryPart();
+      const tileM = primary ? primary.tileSizeMeters : 0.65;
+      const dims = getOrientedDimensionsCm();
+      const maxMeters = Math.max(dims.x, dims.y, dims.z) * CM_TO_METERS;
+      const repeats = (maxMeters / tileM).toFixed(1).replace('.', ',');
+      dimsEl.textContent =
+        `Maße (B×H×T): ${getDimensionSummaryCm()} | Bauteile: ${modelParts.length} | Wiederholung: ${repeats}×`;
+    }
+
+    function createMeasureSprite(text) {
+      const c = document.createElement('canvas');
+      c.width = 360;
+      c.height = 76;
+      const ctx = c.getContext('2d');
+
+      ctx.fillStyle = 'rgba(10, 14, 22, 0.86)';
+      ctx.strokeStyle = '#00d2ff';
+      ctx.lineWidth = 3;
+      drawRoundedRect(ctx, 4, 4, c.width - 8, c.height - 8, 14);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = 'bold 30px sans-serif';
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, c.width / 2, c.height / 2 + 2);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const mat = new THREE.SpriteMaterial({ map: tex, depthTest: false });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(0.24, 0.05, 1);
+      sprite.renderOrder = 998;
+      return sprite;
+    }
+
+    function updateDimensionFrame() {
+      while (dimFrameGroup.children.length > 0) {
+        const child = dimFrameGroup.children[0];
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) {
+          if (child.material.map) child.material.map.dispose();
+          child.material.dispose();
+        }
+        dimFrameGroup.remove(child);
+      }
+
+      dimFrameGroup.visible = dimFrameVisible;
+      if (!dimFrameVisible) return;
+
+      const prevPos = modelGroup.position.clone();
+      const prevRot = modelGroup.rotation.clone();
+      modelGroup.position.set(0, 0, 0);
+      modelGroup.rotation.set(0, 0, 0);
+      modelGroup.updateMatrixWorld(true);
+
+      const box = new THREE.Box3().setFromObject(pivotGroup);
+
+      modelGroup.position.copy(prevPos);
+      modelGroup.rotation.copy(prevRot);
+      modelGroup.updateMatrixWorld(true);
+
+      if (box.isEmpty()) return;
+
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+
+      const edges = new THREE.EdgesGeometry(new THREE.BoxGeometry(size.x, size.y, size.z));
+      const line = new THREE.LineSegments(
+        edges,
+        new THREE.LineBasicMaterial({ color: 0x00d2ff, transparent: true, opacity: 0.85 })
+      );
+      line.position.copy(center);
+      dimFrameGroup.add(line);
+
+      const wCm = (size.x * 100).toFixed(1).replace('.', ',');
+      const hCm = (size.y * 100).toFixed(1).replace('.', ',');
+      const dCm = (size.z * 100).toFixed(1).replace('.', ',');
+
+      const wLabel = createMeasureSprite(`B: ${wCm} cm`);
+      wLabel.position.set(center.x, box.min.y + 0.03, box.max.z + 0.05);
+      dimFrameGroup.add(wLabel);
+
+      const hLabel = createMeasureSprite(`H: ${hCm} cm`);
+      hLabel.position.set(box.max.x + 0.13, center.y, box.max.z);
+      dimFrameGroup.add(hLabel);
+
+      const dLabel = createMeasureSprite(`T: ${dCm} cm`);
+      dLabel.position.set(box.max.x + 0.13, box.min.y + 0.03, center.z);
+      dimFrameGroup.add(dLabel);
+    }
+
+    function updateArLegend() {
+      const ctx = legendCtx;
+      const w = legendCanvas.width;
+      const h = legendCanvas.height;
+
+      ctx.clearRect(0, 0, w, h);
+
+      // Hintergrundkarte
+      ctx.fillStyle = 'rgba(11, 14, 21, 0.94)';
+      ctx.strokeStyle = 'rgba(0, 210, 255, 0.70)';
+      ctx.lineWidth = 4;
+      drawRoundedRect(ctx, 8, 8, w - 16, h - 16, 26);
+      ctx.fill();
+      ctx.stroke();
+
+      // Kopfzeile
+      ctx.fillStyle = 'rgba(30, 144, 255, 0.26)';
+      drawRoundedRect(ctx, 12, 12, w - 24, 72, 20);
+      ctx.fill();
+
+      ctx.font = 'bold 31px sans-serif';
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('STEUERUNGS-LEGENDE (STEAM FRAME AR / VR)', 36, 48);
+
+      ctx.font = 'bold 24px sans-serif';
+      ctx.fillStyle = '#7bed9f';
+      ctx.textAlign = 'right';
+      ctx.fillText('[L-Klick] Ausblenden', w - 36, 48);
+
+      const drawSection = (title, accentColor, items, startY) => {
+        ctx.textAlign = 'left';
+        ctx.font = 'bold 25px sans-serif';
+        ctx.fillStyle = accentColor;
+        ctx.fillText(title, 36, startY);
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(36, startY + 18);
+        ctx.lineTo(w - 36, startY + 18);
+        ctx.stroke();
+
+        let y = startY + 46;
+        for (const [keyLabel, desc] of items) {
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+          drawRoundedRect(ctx, 36, y - 18, 300, 34, 8);
+          ctx.fill();
+
+          ctx.font = 'bold 22px sans-serif';
+          ctx.fillStyle = '#f1f2f6';
+          ctx.fillText(keyLabel, 48, y);
+
+          ctx.font = '22px sans-serif';
+          ctx.fillStyle = '#dfe4ea';
+          ctx.fillText(desc, 354, y);
+          y += 42;
+        }
+        return y + 12;
+      };
+
+      let nextY = 114;
+      nextY = drawSection('LINKER CONTROLLER', '#70a1ff', [
+        ['L-Stick (Hoch / Runter)', 'Kachelgröße 1:1 stufenlos anpassen (10 – 200 cm)'],
+        ['L-Klick (Stick drücken)', 'Diese Steuerungs-Legende AN / AUS schalten'],
+        ['Taste X', 'Blauen 3D-Maßrahmen (B × H × T) AN / AUS'],
+        ['Taste Y', 'Nächstes Material aus Bibliothek (steine.json) laden']
+      ], nextY);
+
+      nextY = drawSection('RECHTER CONTROLLER', '#ffa502', [
+        ['R-Stick (Links / Rechts)', 'Modell um die Hochachse drehen (Y-Achse)'],
+        ['R-Stick (Hoch / Runter)', 'Modell neigen (nur aktiv, wenn Lotrecht: AUS)'],
+        ['R-Klick (Stick drücken)', 'Aktives Bauteil wechseln (inkl. kurzem Aufleuchten)'],
+        ['Taste A', 'Maserung (UV-Ausrichtung) um +45° drehen'],
+        ['Taste B', 'Bearbeitung: Poliert → Satiniert → Spaltrau → PBR 1:1']
+      ], nextY);
+
+      const gripText = plumbLockEnabled
+        ? 'Modell waagerecht auf Boden verschieben & drehen (Lotrecht: AN)'
+        : 'Modell frei im 3D-Raum greifen & neigen (Lotrecht: AUS)';
+
+      drawSection('BEIDE CONTROLLER', '#7bed9f', [
+        ['Grip (Seitentaste halten)', gripText],
+        ['Trigger (Abzug drücken)', 'Modell sofort 1,2 m frontal vor dir auf dem Boden platzieren']
+      ], nextY);
+
+      legendTexture.needsUpdate = true;
+      arLegendMesh.visible = arLegendVisible;
+    }
+
+    function toggleArLegend() {
+      arLegendVisible = !arLegendVisible;
+      legendBtn.classList.toggle('active', arLegendVisible);
+      legendBtn.textContent = `AR-Legende: ${arLegendVisible ? 'AN' : 'AUS'}`;
+      arLegendMesh.visible = arLegendVisible;
+      if (arLegendVisible) updateArLegend();
+      updateArHud();
+    }
+    legendBtn.addEventListener('click', toggleArLegend);
+
+    function updateArHud() {
+      const ctx = hudCtx;
+      const w = hudCanvas.width;
+      const h = hudCanvas.height;
+      const primary = getPrimaryPart();
+      if (!primary) return;
+
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.fillStyle = 'rgba(14, 17, 23, 0.85)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+      ctx.lineWidth = 3;
+      drawRoundedRect(ctx, 6, 6, w - 12, h - 12, 22);
+      ctx.fill();
+      ctx.stroke();
+
+      const partLabel = selectedPartIndex === -1
+        ? `Alle Bauteile (${modelParts.length})`
+        : `${primary.name} (${selectedPartIndex + 1}/${modelParts.length})`;
+
+      const tileCm = Math.round(primary.tileSizeMeters * 100);
+      const finishStr = FINISH_PRESETS[primary.finishKey].label;
+      const dimsStr = getDimensionSummaryCm();
+
+      ctx.font = 'bold 31px sans-serif';
+      ctx.fillStyle = '#ffa502';
+      ctx.fillText(`Teil: ${partLabel}`, 30, 56);
+
+      ctx.fillStyle = '#7bed9f';
+      ctx.fillText(`Kachel: ${tileCm} cm`, 490, 56);
+
+      ctx.fillStyle = '#70a1ff';
+      ctx.fillText(`Politur: ${finishStr}`, 765, 56);
+
+      ctx.font = '26px sans-serif';
+      ctx.fillStyle = '#f1f2f6';
+      ctx.fillText(`B×H×T: ${dimsStr}`, 30, 112);
+
+      ctx.fillStyle = '#eccc68';
+      ctx.fillText(`Maserung: ${primary.uvRotationDeg}°`, 490, 112);
+
+      ctx.fillStyle = '#dfe4ea';
+      ctx.fillText(`Rahmen: ${dimFrameVisible ? 'AN' : 'AUS'}`, 765, 112);
+
+      ctx.font = '24px sans-serif';
+      ctx.fillStyle = '#7bed9f';
+      const shortMat = primary.materialLabel.length > 56 ? primary.materialLabel.slice(0, 53) + '...' : primary.materialLabel;
+      ctx.fillText(`Material: ${shortMat}`, 30, 168);
+
+      ctx.font = '20px sans-serif';
+      ctx.fillStyle = '#00d2ff';
+      ctx.fillText(`L-Klick: Legende (${arLegendVisible ? 'AN' : 'AUS'})`, 30, 222);
+
+      ctx.fillStyle = '#a4b0be';
+      ctx.fillText('|  R-Klick: Bauteil  |  L-Stick: Kachel  |  A: Maserung  |  B: Politur  |  X: Rahmen', 295, 222);
+
+      hudTexture.needsUpdate = true;
+    }
+
+    // =========================================================================
+    // 6. BAUTEIL-UI, BODENAUSRICHTUNG & MEHRTEIL-SEGMENTIERUNG
+    // =========================================================================
+    function flashSelectedParts() {
+      if (highlightTimeout) clearTimeout(highlightTimeout);
+      modelParts.forEach(p => p.material.emissive.setHex(0x000000));
+
+      const targets = getTargetParts();
+      targets.forEach(p => p.material.emissive.setHex(0x1e5799));
+
+      highlightTimeout = setTimeout(() => {
+        targets.forEach(p => p.material.emissive.setHex(0x000000));
+      }, 380);
+    }
+
+    function renderPartButtons() {
+      partsButtonsEl.innerHTML = '';
+
+      modelParts.forEach((part, idx) => {
+        const btn = document.createElement('button');
+        btn.className = 'partBtn' + (selectedPartIndex === idx ? ' active' : '');
+        btn.textContent = part.name;
+        btn.addEventListener('click', () => {
+          selectedPartIndex = idx;
+          syncUIWithSelectedPart();
+          flashSelectedParts();
+        });
+        partsButtonsEl.appendChild(btn);
+      });
+
+      if (modelParts.length > 1) {
+        const allBtn = document.createElement('button');
+        allBtn.className = 'partBtn' + (selectedPartIndex === -1 ? ' active' : '');
+        allBtn.textContent = 'Alle zugleich';
+        allBtn.addEventListener('click', () => {
+          selectedPartIndex = -1;
+          syncUIWithSelectedPart();
+          flashSelectedParts();
+        });
+        partsButtonsEl.appendChild(allBtn);
+      }
+    }
+
+    function syncUIWithSelectedPart() {
+      renderPartButtons();
+      const primary = getPrimaryPart();
+      if (!primary) return;
+
+      tileSizeSlider.value = primary.tileSizeMeters.toFixed(2);
+      const cm = Math.round(primary.tileSizeMeters * 100);
+      tileSizeVal.textContent = `${cm} cm (${primary.tileSizeMeters.toFixed(2).replace('.', ',')} m)`;
+
+      uvRotBtn.textContent = `Maserung: ${primary.uvRotationDeg}° (+45°)`;
+
+      document.querySelectorAll('.finishBtn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.finish === primary.finishKey);
+      });
+
+      document.getElementById('wrapRepeat').classList.toggle('active', primary.wrapMode === THREE.RepeatWrapping);
+      document.getElementById('wrapMirror').classList.toggle('active', primary.wrapMode === THREE.MirroredRepeatWrapping);
+
+      const scopeName = selectedPartIndex === -1 ? 'Alle Bauteile' : primary.name;
+      statusLine.textContent = `[${scopeName}] Aktiv – ${primary.materialLabel}`;
+
+      refreshDimensionReadout();
+      updateArHud();
+    }
+
+    function updateFloorAlignment() {
+      pivotGroup.position.set(0, 0, 0);
+      const prevPos = modelGroup.position.clone();
+      const prevRot = modelGroup.rotation.clone();
+      modelGroup.position.set(0, 0, 0);
+      modelGroup.rotation.set(0, 0, 0);
+      modelGroup.updateMatrixWorld(true);
+
+      const box = new THREE.Box3().setFromObject(pivotGroup);
+      modelGroup.position.copy(prevPos);
+      modelGroup.rotation.copy(prevRot);
+
+      if (!box.isEmpty()) pivotGroup.position.y = -box.min.y;
+      updateDimensionFrame();
+      refreshDimensionReadout();
+      updateArHud();
+    }
+
+    function selectNextPart() {
+      if (modelParts.length <= 1) return;
+      if (selectedPartIndex === -1) {
+        selectedPartIndex = 0;
+      } else if (selectedPartIndex < modelParts.length - 1) {
+        selectedPartIndex++;
+      } else {
+        selectedPartIndex = -1;
+      }
+      syncUIWithSelectedPart();
+      flashSelectedParts();
+    }
+
+    function setPartsFromGeometries(partSpecs) {
+      modelParts.forEach(p => {
+        if (p.mesh.geometry) p.mesh.geometry.dispose();
+        if (p.material) {
+          if (p.material.map) p.material.map.dispose();
+          if (p.material.normalMap) p.material.normalMap.dispose();
+          if (p.material.roughnessMap) p.material.roughnessMap.dispose();
+          p.material.dispose();
+        }
+      });
+      pivotGroup.clear();
+      pivotGroup.rotation.set(0, 0, 0);
+      modelParts = [];
+
+      partSpecs.forEach((spec, idx) => {
+        const mat = createBaseStoneMaterial();
+        const mesh = new THREE.Mesh(spec.geometry, mat);
+        mesh.scale.set(CM_TO_METERS, CM_TO_METERS, CM_TO_METERS);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        pivotGroup.add(mesh);
+
+        const partObj = {
+          name: spec.name || `Bauteil ${idx + 1}`,
+          mesh,
+          material: mat,
+          tileSizeMeters: 0.65,
+          uvRotationDeg: 0,
+          finishKey: 'polished',
+          wrapMode: THREE.RepeatWrapping,
+          baseLabel: 'Standard-Oberfläche',
+          normalLabel: '',
+          roughnessLabel: '',
+          materialLabel: 'Standard-Oberfläche'
+        };
+        updateMetricUVsForPart(partObj);
+        modelParts.push(partObj);
+      });
+
+      selectedPartIndex = 0;
+      syncUIWithSelectedPart();
+      updateFloorAlignment();
+    }
+
+    function splitStlIntoConnectedParts(geometry) {
+      const pos = geometry.attributes.position;
+      const triCount = Math.floor(pos.count / 3);
+      if (triCount === 0) return [{ name: 'Gesamtmodell', geometry }];
+
+      const parent = new Int32Array(triCount);
+      for (let i = 0; i < triCount; i++) parent[i] = i;
+
+      const find = (a) => {
+        while (parent[a] !== a) {
+          parent[a] = parent[parent[a]];
+          a = parent[a];
+        }
+        return a;
+      };
+      const union = (a, b) => {
+        const ra = find(a), rb = find(b);
+        if (ra !== rb) parent[rb] = ra;
+      };
+
+      const vertexToTri = new Map();
+
+      for (let t = 0; t < triCount; t++) {
+        for (let k = 0; k < 3; k++) {
+          const idx = t * 3 + k;
+          const ix = Math.round(pos.getX(idx) * 100);
+          const iy = Math.round(pos.getY(idx) * 100);
+          const iz = Math.round(pos.getZ(idx) * 100);
+          const key = `${ix}_${iy}_${iz}`;
+
+          const ownerTri = vertexToTri.get(key);
+          if (ownerTri === undefined) {
+            vertexToTri.set(key, t);
+          } else {
+            union(t, ownerTri);
+          }
+        }
+      }
+
+      const groups = new Map();
+      for (let t = 0; t < triCount; t++) {
+        const root = find(t);
+        let list = groups.get(root);
+        if (!list) {
+          list = [];
+          groups.set(root, list);
+        }
+        list.push(t);
+      }
+
+      if (groups.size <= 1) {
+        return [{ name: 'Gesamtmodell', geometry }];
+      }
+
+      const buildGeometryFromTriList = (triIndices) => {
+        const subPos = new Float32Array(triIndices.length * 9);
+        for (let i = 0; i < triIndices.length; i++) {
+          const srcBase = triIndices[i] * 9;
+          subPos.set(pos.array.subarray(srcBase, srcBase + 9), i * 9);
+        }
+        const subGeom = new THREE.BufferGeometry();
+        subGeom.setAttribute('position', new THREE.BufferAttribute(subPos, 3));
+        subGeom.computeVertexNormals();
+        subGeom.computeBoundingBox();
+        const sz = new THREE.Vector3();
+        subGeom.boundingBox.getSize(sz);
+        const volume = (sz.x + 0.1) * (sz.y + 0.1) * (sz.z + 0.1);
+        return { geometry: subGeom, volume, triIndices };
+      };
+
+      const rawParts = [];
+      for (const triIndices of groups.values()) {
+        rawParts.push(buildGeometryFromTriList(triIndices));
+      }
+      rawParts.sort((a, b) => b.volume - a.volume);
+
+      const MAX_SEPARATE_PARTS = 10;
+      const result = [];
+      const limit = Math.min(rawParts.length, MAX_SEPARATE_PARTS);
+
+      for (let i = 0; i < limit; i++) {
+        result.push({
+          name: `Bauteil ${i + 1}`,
+          geometry: rawParts[i].geometry
+        });
+      }
+
+      if (rawParts.length > MAX_SEPARATE_PARTS) {
+        const mergedTris = [];
+        for (let i = MAX_SEPARATE_PARTS; i < rawParts.length; i++) {
+          rawParts[i].geometry.dispose();
+          mergedTris.push(...rawParts[i].triIndices);
+        }
+        const merged = buildGeometryFromTriList(mergedTris);
+        result.push({
+          name: 'Kleinteile / Schrift',
+          geometry: merged.geometry
+        });
+      }
+
+      geometry.dispose();
+      return result;
+    }
+
+    function rebuildModelFromRaw() {
+      if (!loadedModelRaw) return;
+
+      if (loadedModelRaw.type === 'stl') {
+        const geom = loadedModelRaw.stlGeom.clone();
+        if (cadZUp) geom.rotateX(-Math.PI / 2);
+        geom.computeVertexNormals();
+        geom.center();
+
+        const parts = splitStlIntoConnectedParts(geom);
+        setPartsFromGeometries(parts);
+      } else if (loadedModelRaw.type === 'scene') {
+        const overallBox = new THREE.Box3();
+        const clonedParts = loadedModelRaw.partList.map(item => {
+          const g = item.geometry.clone();
+          if (cadZUp) g.rotateX(-Math.PI / 2);
+          g.computeVertexNormals();
+          g.computeBoundingBox();
+          overallBox.union(g.boundingBox);
+          return { name: item.name, geometry: g };
+        });
+
+        const center = new THREE.Vector3();
+        overallBox.getCenter(center);
+        clonedParts.forEach(p => p.geometry.translate(-center.x, -center.y, -center.z));
+
+        setPartsFromGeometries(clonedParts);
+      }
+    }
+
+    function extractMeshesFromObject3D(rootObj) {
+      rootObj.updateMatrixWorld(true);
+      const extracted = [];
+      let counter = 1;
+
+      rootObj.traverse((child) => {
+        if (!child.isMesh || !child.geometry) return;
+        let g = child.geometry.clone();
+        g.applyMatrix4(child.matrixWorld);
+        if (g.index) {
+          const nonIdx = g.toNonIndexed();
+          g.dispose();
+          g = nonIdx;
+        }
+        const cleanName = (child.name && !child.name.startsWith('mesh_'))
+          ? child.name
+          : (child.parent && child.parent.name && child.parent.name !== 'Scene' ? child.parent.name : `Bauteil ${counter}`);
+        counter++;
+        extracted.push({ name: cleanName, geometry: g });
+      });
+
+      return extracted;
+    }
+
+    // =========================================================================
+    // 7. DATEI-EVENT-LISTENER & STEUERUNG
+    // =========================================================================
+    const stlLoader = new STLLoader();
+    const gltfLoader = new GLTFLoader();
+    const objLoader = new OBJLoader();
+
+    document.getElementById('modelInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const ext = file.name.split('.').pop().toLowerCase();
+      errBox.textContent = '';
+
+      if (loadedModelRaw) {
+        if (loadedModelRaw.stlGeom) loadedModelRaw.stlGeom.dispose();
+        if (loadedModelRaw.partList) loadedModelRaw.partList.forEach(p => p.geometry.dispose());
+      }
+
+      if (ext === 'stl') {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const geom = stlLoader.parse(ev.target.result);
+          loadedModelRaw = { type: 'stl', stlGeom: geom };
+          rebuildModelFromRaw();
+        };
+        reader.readAsArrayBuffer(file);
+      } else if (ext === 'glb' || ext === 'gltf') {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          gltfLoader.parse(ev.target.result, '', (gltf) => {
+            const partList = extractMeshesFromObject3D(gltf.scene);
+            if (partList.length === 0) {
+              errBox.textContent = 'Keine 3D-Meshes in der GLB/GLTF-Datei gefunden.';
+              return;
+            }
+            loadedModelRaw = { type: 'scene', partList };
+            rebuildModelFromRaw();
+          }, (err) => {
+            errBox.textContent = 'GLB-Fehler: ' + err.message;
+          });
+        };
+        reader.readAsArrayBuffer(file);
+      } else if (ext === 'obj') {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const objRoot = objLoader.parse(ev.target.result);
+          const partList = extractMeshesFromObject3D(objRoot);
+          if (partList.length === 0) {
+            errBox.textContent = 'Keine 3D-Meshes in der OBJ-Datei gefunden.';
+            return;
+          }
+          loadedModelRaw = { type: 'scene', partList };
+          rebuildModelFromRaw();
+        };
+        reader.readAsText(file);
+      }
+    });
+
+    function setTileSizeMeters(newMeters) {
+      const clamped = Math.min(2.00, Math.max(0.10, newMeters));
+      const targets = getTargetParts();
+      if (targets.length === 0) return;
+
+      targets.forEach(part => {
+        part.tileSizeMeters = clamped;
+        updateMetricUVsForPart(part);
+      });
+      syncUIWithSelectedPart();
+    }
+
+    tileSizeSlider.addEventListener('input', (e) => {
+      setTileSizeMeters(parseFloat(e.target.value));
+    });
+
+    function applyFinish(key) {
+      const preset = FINISH_PRESETS[key];
+      if (!preset) return;
+      getTargetParts().forEach(part => {
+        part.finishKey = key;
+        const hasRoughMap = Boolean(part.material.roughnessMap);
+
+        if (hasRoughMap) {
+          if (key === 'pbr') {
+            part.material.roughness = 1.00;
+            part.material.clearcoat = 0.00;
+            part.material.clearcoatRoughness = 0.00;
+            part.material.normalScale.set(1.00, 1.00);
+          } else if (key === 'polished') {
+            part.material.roughness = 0.65;
+            part.material.clearcoat = 0.42;
+            part.material.clearcoatRoughness = 0.14;
+            part.material.normalScale.set(0.60, 0.60);
+          } else if (key === 'honed') {
+            part.material.roughness = 0.88;
+            part.material.clearcoat = 0.08;
+            part.material.clearcoatRoughness = 0.35;
+            part.material.normalScale.set(0.95, 0.95);
+          } else if (key === 'rough') {
+            part.material.roughness = 1.00;
+            part.material.clearcoat = 0.00;
+            part.material.clearcoatRoughness = 1.00;
+            part.material.normalScale.set(1.55, 1.55);
+          }
+        } else {
+          part.material.roughness = key === 'pbr' ? 0.50 : preset.roughness;
+          part.material.clearcoat = preset.clearcoat;
+          part.material.clearcoatRoughness = preset.clearcoatRoughness;
+          part.material.normalScale.set(preset.normalStrength, preset.normalStrength);
+        }
+        part.material.needsUpdate = true;
+      });
+      syncUIWithSelectedPart();
+    }
+
+    document.querySelectorAll('.finishBtn').forEach(btn => {
+      btn.addEventListener('click', () => applyFinish(btn.dataset.finish));
+    });
+
+    function rotateUVGrain(deltaDeg = 45) {
+      getTargetParts().forEach(part => {
+        part.uvRotationDeg = (part.uvRotationDeg + deltaDeg) % 360;
+        updateMetricUVsForPart(part);
+      });
+      syncUIWithSelectedPart();
+    }
+    uvRotBtn.addEventListener('click', () => rotateUVGrain(45));
+
+    function updateTextureWrapping(mode) {
+      getTargetParts().forEach(part => {
+        part.wrapMode = mode;
+        [part.material.map, part.material.normalMap, part.material.roughnessMap].forEach(tex => {
+          if (tex) {
+            tex.wrapS = mode;
+            tex.wrapT = mode;
+            tex.needsUpdate = true;
+          }
+        });
+      });
+      syncUIWithSelectedPart();
+    }
+
+    document.getElementById('wrapRepeat').addEventListener('click', () => updateTextureWrapping(THREE.RepeatWrapping));
+    document.getElementById('wrapMirror').addEventListener('click', () => updateTextureWrapping(THREE.MirroredRepeatWrapping));
+
+    plumbLockBtn.addEventListener('click', () => {
+      plumbLockEnabled = !plumbLockEnabled;
+      plumbLockBtn.classList.toggle('active', plumbLockEnabled);
+      plumbLockBtn.textContent = `Lotrecht: ${plumbLockEnabled ? 'AN' : 'AUS'}`;
+      if (plumbLockEnabled) {
+        modelGroup.rotation.x = 0;
+        modelGroup.rotation.z = 0;
+        modelGroup.position.y = 0;
+      }
+      if (arLegendVisible) updateArLegend();
+      updateArHud();
+    });
+
+    function toggleDimFrame() {
+      dimFrameVisible = !dimFrameVisible;
+      dimFrameBtn.classList.toggle('active', dimFrameVisible);
+      dimFrameBtn.textContent = `Maßrahmen: ${dimFrameVisible ? 'AN' : 'AUS'}`;
+      updateDimensionFrame();
+      updateArHud();
+    }
+    dimFrameBtn.addEventListener('click', toggleDimFrame);
+
+    document.getElementById('texInput').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      document.querySelectorAll('.libBtn').forEach(b => b.classList.remove('active'));
+      statusLine.textContent = `Lade Color-Map (${file.name})...`;
+
+      try {
+        const targets = getTargetParts();
+        for (const part of targets) {
+          const objUrl = URL.createObjectURL(file);
+          const { tex, width, height } = await loadImageAsTexture(objUrl, true, part.wrapMode, true);
+          const oldTex = part.material.map;
+          part.material.color.setHex(0xe5e5e5);
+          part.material.map = tex;
+          part.material.needsUpdate = true;
+          disposeTextureIfUnused(oldTex);
+          part.baseLabel = `${file.name} (${width}×${height})`;
+          updateMaterialLabel(part);
+        }
+        syncUIWithSelectedPart();
+      } catch (err) {
+        errBox.textContent = err.message;
+      }
+    });
+
+    document.getElementById('normalInput').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      statusLine.textContent = `Lade Normal-Map (${file.name})...`;
+
+      try {
+        const targets = getTargetParts();
+        for (const part of targets) {
+          const objUrl = URL.createObjectURL(file);
+          const { tex, width, height } = await loadImageAsTexture(objUrl, false, part.wrapMode, true);
+          const oldTex = part.material.normalMap;
+          part.material.normalMap = tex;
+          part.material.needsUpdate = true;
+          disposeTextureIfUnused(oldTex);
+          part.normalLabel = `Normal (${width}×${height})`;
+          updateMaterialLabel(part);
+        }
+        syncUIWithSelectedPart();
+      } catch (err) {
+        errBox.textContent = err.message;
+      }
+    });
+
+    document.getElementById('roughnessInput').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      statusLine.textContent = `Lade Roughness-Map (${file.name})...`;
+
+      try {
+        const targets = getTargetParts();
+        for (const part of targets) {
+          const objUrl = URL.createObjectURL(file);
+          const { tex, width, height } = await loadImageAsTexture(objUrl, false, part.wrapMode, true);
+          const oldTex = part.material.roughnessMap;
+          part.material.roughnessMap = tex;
+          part.material.needsUpdate = true;
+          disposeTextureIfUnused(oldTex);
+          part.roughnessLabel = `Roughness (${width}×${height})`;
+          updateMaterialLabel(part);
+        }
+        applyFinish('pbr');
+      } catch (err) {
+        errBox.textContent = err.message;
+      }
+    });
+
+    document.getElementById('clearRoughnessBtn').addEventListener('click', () => {
+      const roughnessInput = document.getElementById('roughnessInput');
+      roughnessInput.value = '';
+      getTargetParts().forEach(part => {
+        const oldTex = part.material.roughnessMap;
+        part.material.roughnessMap = null;
+        part.material.needsUpdate = true;
+        disposeTextureIfUnused(oldTex);
+        part.roughnessLabel = '';
+        updateMaterialLabel(part);
+      });
+      applyFinish('polished');
+    });
+
+    async function applyLibraryPreset(index) {
+      if (stoneLibrary.length === 0) return;
+      currentLibIndex = (index + stoneLibrary.length) % stoneLibrary.length;
+      const item = stoneLibrary[currentLibIndex];
+
+      document.querySelectorAll('.libBtn').forEach((btn, i) => {
+        btn.classList.toggle('active', i === currentLibIndex);
+      });
+
+      const title = item.name || item.titel || `Stein #${currentLibIndex + 1}`;
+      const colorPath = item.color || item.colorMap;
+      const normalPath = item.normal || item.normalMap;
+      const tileCm = item.tileCm || item.kachelCm;
+      const finish = item.finish || item.bearbeitung;
+      const wrap = item.wrap;
+
+      statusLine.textContent = `Lade Bibliothek: ${title}...`;
+      errBox.textContent = '';
+
+      try {
+        const targets = getTargetParts();
+        for (const part of targets) {
+          if (wrap === 'mirror' || wrap === 'mirrored') part.wrapMode = THREE.MirroredRepeatWrapping;
+          else if (wrap === 'repeat') part.wrapMode = THREE.RepeatWrapping;
+
+          if (colorPath) {
+            const { tex, width, height } = await loadImageAsTexture(colorPath, true, part.wrapMode);
+            const oldTex = part.material.map;
+            part.material.color.setHex(0xe5e5e5);
+            part.material.map = tex;
+            disposeTextureIfUnused(oldTex);
+            part.baseLabel = `${title} (${width}×${height})`;
+          }
+          if (normalPath) {
+            const { tex, width, height } = await loadImageAsTexture(normalPath, false, part.wrapMode);
+            const oldNorm = part.material.normalMap;
+            part.material.normalMap = tex;
+            disposeTextureIfUnused(oldNorm);
+            part.normalLabel = `Normal (${width}×${height})`;
+          } else {
+            const oldNorm = part.material.normalMap;
+            part.material.normalMap = null;
+            disposeTextureIfUnused(oldNorm);
+            part.normalLabel = '';
+          }
+
+          const oldRough = part.material.roughnessMap;
+          part.material.roughnessMap = null;
+          disposeTextureIfUnused(oldRough);
+          part.roughnessLabel = '';
+          updateMaterialLabel(part);
+
+          if (typeof tileCm === 'number' && tileCm > 0) {
+            part.tileSizeMeters = tileCm / 100;
+            updateMetricUVsForPart(part);
+          }
+          if (finish && FINISH_PRESETS[finish]) {
+            const preset = FINISH_PRESETS[finish];
+            part.finishKey = finish;
+            part.material.roughness = preset.roughness;
+            part.material.clearcoat = preset.clearcoat;
+            part.material.clearcoatRoughness = preset.clearcoatRoughness;
+            part.material.normalScale.set(preset.normalStrength, preset.normalStrength);
+          }
+          part.material.needsUpdate = true;
+        }
+        syncUIWithSelectedPart();
+      } catch (err) {
+        errBox.textContent = err.message;
+      }
+    }
+
+    async function loadStoneLibrary() {
+      try {
+        const res = await fetch('./steine.json', { cache: 'no-store' });
+        if (!res.ok) throw new Error('Nicht gefunden');
+        const data = await res.json();
+        stoneLibrary = Array.isArray(data) ? data : (data.steine || []);
+
+        if (stoneLibrary.length === 0) {
+          libraryContentEl.textContent = 'steine.json ist leer (manueller Upload aktiv)';
+          return;
+        }
+
+        libraryContentEl.innerHTML = '';
+        stoneLibrary.forEach((item, idx) => {
+          const btn = document.createElement('button');
+          btn.className = 'libBtn';
+          btn.textContent = item.name || item.titel || `Material ${idx + 1}`;
+          btn.addEventListener('click', () => applyLibraryPreset(idx));
+          libraryContentEl.appendChild(btn);
+        });
+      } catch (_) {
+        libraryContentEl.textContent = 'Keine steine.json im Ordner (manueller Upload aktiv)';
+      }
+    }
+
+    cadAxisBtn.addEventListener('click', () => {
+      cadZUp = !cadZUp;
+      cadAxisBtn.classList.toggle('active', cadZUp);
+      cadAxisBtn.textContent = cadZUp ? 'CAD: Z-Oben' : 'CAD: Y-Oben';
+      rebuildModelFromRaw();
+    });
+
+    function tiltModel(axis, angleRad = Math.PI / 2) {
+      if (axis === 'x') pivotGroup.rotateOnWorldAxis(new THREE.Vector3(1, 0, 0), angleRad);
+      if (axis === 'y') pivotGroup.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), angleRad);
+      if (axis === 'z') pivotGroup.rotateOnWorldAxis(new THREE.Vector3(0, 0, 1), angleRad);
+      updateFloorAlignment();
+    }
+
+    document.getElementById('flip180Btn').addEventListener('click', () => tiltModel('x', Math.PI));
+    document.getElementById('rotX').addEventListener('click', () => tiltModel('x'));
+    document.getElementById('rotY').addEventListener('click', () => tiltModel('y'));
+    document.getElementById('rotZ').addEventListener('click', () => tiltModel('z'));
+    document.getElementById('rotReset').addEventListener('click', () => {
+      pivotGroup.rotation.set(0, 0, 0);
+      modelGroup.rotation.set(0, 0, 0);
+      updateFloorAlignment();
+    });
+
+    document.getElementById('bgGreen').addEventListener('click', (e) => {
+      vrKeyColor = new THREE.Color(0x00ff00);
+      if (renderer.xr.isPresenting && scene.background) scene.background = vrKeyColor;
+      e.target.classList.add('active');
+      document.getElementById('bgBlack').classList.remove('active');
+    });
+
+    document.getElementById('bgBlack').addEventListener('click', (e) => {
+      vrKeyColor = new THREE.Color(0x000000);
+      if (renderer.xr.isPresenting && scene.background) scene.background = vrKeyColor;
+      e.target.classList.add('active');
+      document.getElementById('bgGreen').classList.remove('active');
+    });
+
+    // =========================================================================
+    // 8. WEBXR SESSION, CONTROLLER & START-INITIALISIERUNG
+    // =========================================================================
+    function withTimeout(promise, ms) {
+      return Promise.race([
+        promise,
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout')), ms))
+      ]);
+    }
+
+    async function initXRButton() {
+      if (!('xr' in navigator)) {
+        xrBtn.textContent = 'WebXR nicht verfügbar (HTTPS prüfen)';
+        return;
+      }
+      const arOk = await withTimeout(navigator.xr.isSessionSupported('immersive-ar'), 2500).catch(() => false);
+      if (arOk) {
+        xrMode = 'immersive-ar';
+        xrBtn.textContent = 'START AR (PASSTHROUGH)';
+        xrBtn.disabled = false;
+        return;
+      }
+      const vrOk = await withTimeout(navigator.xr.isSessionSupported('immersive-vr'), 2500).catch(() => false);
+      if (vrOk) {
+        xrMode = 'immersive-vr';
+        xrBtn.textContent = 'START VR (FÜR ROOM VIEW)';
+        xrBtn.disabled = false;
+        return;
+      }
+      xrMode = 'immersive-vr';
+      xrBtn.textContent = 'START VR (DIREKTSTART)';
+      xrBtn.disabled = false;
+    }
+
+    xrBtn.addEventListener('click', async () => {
+      try {
+        const session = await navigator.xr.requestSession(xrMode, {
+          optionalFeatures: ['local-floor', 'bounded-floor']
+        });
+        if (xrMode === 'immersive-ar') {
+          scene.background = null;
+          renderer.setClearAlpha(0);
+        } else {
+          scene.background = vrKeyColor;
+          renderer.setClearAlpha(1);
+        }
+        await renderer.xr.setSession(session);
+        session.addEventListener('end', () => {
+          scene.background = null;
+          if (hudAttachedToCamera) {
+            hudAttachedToCamera.remove(arHudMesh);
+            hudAttachedToCamera.remove(arLegendMesh);
+            scene.remove(hudAttachedToCamera);
+            hudAttachedToCamera = null;
+          }
+          if (grabbedBy !== null) {
+            if (!plumbLockEnabled) scene.attach(modelGroup);
+            grabbedBy = null;
+          }
+        });
+      } catch (err) {
+        errBox.textContent = 'XR-Start fehlgeschlagen: ' + err.message;
+      }
+    });
+
+    let grabbedBy = null;
+    const grips = [];
+    const grabStartCtrlPos = new THREE.Vector3();
+    const grabStartModelPos = new THREE.Vector3();
+    let grabStartCtrlYaw = 0;
+    let grabStartModelYaw = 0;
+
+    function getControllerYaw(obj) {
+      const quat = new THREE.Quaternion();
+      obj.getWorldQuaternion(quat);
+      const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(quat);
+      return Math.atan2(-fwd.x, -fwd.z);
+    }
+
+    for (let i = 0; i < 2; i++) {
+      const controller = renderer.xr.getController(i);
+      const grip = renderer.xr.getControllerGrip(i);
+      grips.push(grip);
+
+      grip.addEventListener('squeezestart', () => {
+        grabbedBy = i;
+        if (plumbLockEnabled) {
+          modelGroup.rotation.x = 0;
+          modelGroup.rotation.z = 0;
+          modelGroup.position.y = 0;
+          grip.getWorldPosition(grabStartCtrlPos);
+          grabStartModelPos.copy(modelGroup.position);
+          grabStartCtrlYaw = getControllerYaw(grip);
+          grabStartModelYaw = modelGroup.rotation.y;
+        } else {
+          grip.attach(modelGroup);
+        }
+      });
+
+      grip.addEventListener('squeezeend', () => {
+        if (grabbedBy === i) {
+          if (!plumbLockEnabled) {
+            scene.attach(modelGroup);
+          }
+          grabbedBy = null;
+        }
+      });
+
+      controller.addEventListener('select', () => {
+        if (grabbedBy !== null) {
+          if (!plumbLockEnabled) scene.attach(modelGroup);
+          grabbedBy = null;
+        }
+        const xrCam = renderer.xr.getCamera();
+        const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(xrCam.quaternion);
+        dir.y = 0;
+        dir.normalize();
+        modelGroup.position.copy(xrCam.position).addScaledVector(dir, 1.2);
+        modelGroup.position.y = 0;
+        modelGroup.rotation.set(0, 0, 0);
+        modelGroup.lookAt(xrCam.position.x, 0, xrCam.position.z);
+      });
+
+      scene.add(controller);
+      scene.add(grip);
+    }
+
+    let prevRightA = false;
+    let prevRightB = false;
+    let prevRightStickClick = false;
+    let prevLeftStickClick = false;
+    let prevLeftX = false;
+    let prevLeftY = false;
+    const clock = new THREE.Clock();
+
+    function handleXRGamepads(dt) {
+      const session = renderer.xr.getSession();
+      if (!session) return;
+
+      let rightA = false, rightB = false, rightStickClick = false;
+      let leftStickClick = false, leftX = false, leftY = false;
+
+      for (const source of session.inputSources) {
+        const gp = source.gamepad;
+        if (!gp) continue;
+
+        const axX = gp.axes.length >= 4 ? gp.axes[2] : (gp.axes[0] || 0);
+        const axY = gp.axes.length >= 4 ? gp.axes[3] : (gp.axes[1] || 0);
+        const deadzone = 0.15;
+
+        if (source.handedness === 'left') {
+          if ((gp.buttons[3] && gp.buttons[3].pressed) || (gp.buttons[2] && gp.buttons[2].pressed)) {
+            leftStickClick = true;
+          }
+          const dominantAxis = Math.abs(axY) >= Math.abs(axX) ? -axY : axX;
+          if (!leftStickClick && Math.abs(dominantAxis) > deadzone) {
+            const primary = getPrimaryPart();
+            if (primary) setTileSizeMeters(primary.tileSizeMeters + dominantAxis * 0.45 * dt);
+          }
+          if (gp.buttons[4] && gp.buttons[4].pressed) leftX = true;
+          if (gp.buttons[5] && gp.buttons[5].pressed) leftY = true;
+        } else if (source.handedness === 'right') {
+          if (grabbedBy === null) {
+            if (Math.abs(axX) > deadzone) modelGroup.rotateY(-axX * 1.8 * dt);
+            if (!plumbLockEnabled && Math.abs(axY) > deadzone) {
+              modelGroup.rotateX(axY * 1.8 * dt);
+            }
+          }
+          if ((gp.buttons[3] && gp.buttons[3].pressed) || (gp.buttons[2] && gp.buttons[2].pressed)) {
+            rightStickClick = true;
+          }
+          if (gp.buttons[4] && gp.buttons[4].pressed) rightA = true;
+          if (gp.buttons[5] && gp.buttons[5].pressed) rightB = true;
+        }
+      }
+
+      if (leftStickClick && !prevLeftStickClick) toggleArLegend();
+      if (rightStickClick && !prevRightStickClick) selectNextPart();
+      if (rightA && !prevRightA) rotateUVGrain(45);
+      if (rightB && !prevRightB) {
+        const primary = getPrimaryPart();
+        if (primary) {
+          const curIdx = finishKeys.indexOf(primary.finishKey);
+          const nextIndex = (curIdx + 1) % finishKeys.length;
+          applyFinish(finishKeys[nextIndex]);
+        }
+      }
+      if (leftX && !prevLeftX) toggleDimFrame();
+      if (leftY && !prevLeftY && stoneLibrary.length > 0) {
+        applyLibraryPreset(currentLibIndex + 1);
+      }
+
+      prevLeftStickClick = leftStickClick;
+      prevRightA = rightA;
+      prevRightB = rightB;
+      prevRightStickClick = rightStickClick;
+      prevLeftX = leftX;
+      prevLeftY = leftY;
+    }
+
+    // Jetzt, wo alle Variablen und Elemente existieren, Startzustand aufbauen
+    setPartsFromGeometries([{
+      name: 'Gesamtmodell',
+      geometry: new THREE.BoxGeometry(30, 30, 30)
+    }]);
+    updateArLegend();
+    loadStoneLibrary();
+    initXRButton();
+
+    renderer.setAnimationLoop(() => {
+      const dt = clock.getDelta();
+
+      if (grabbedBy !== null && plumbLockEnabled && grips[grabbedBy]) {
+        const currCtrlPos = new THREE.Vector3();
+        grips[grabbedBy].getWorldPosition(currCtrlPos);
+        modelGroup.position.x = grabStartModelPos.x + (currCtrlPos.x - grabStartCtrlPos.x);
+        modelGroup.position.z = grabStartModelPos.z + (currCtrlPos.z - grabStartCtrlPos.z);
+        modelGroup.position.y = 0;
+
+        const currYaw = getControllerYaw(grips[grabbedBy]);
+        modelGroup.rotation.set(0, grabStartModelYaw + (currYaw - grabStartCtrlYaw), 0);
+      }
+
+      shadowPlane.position.set(modelGroup.position.x, 0.001, modelGroup.position.z);
+      keyLight.position.set(modelGroup.position.x + 1.8, 4.2, modelGroup.position.z + 2.2);
+      keyLight.target.position.copy(modelGroup.position);
+      keyLight.target.updateMatrixWorld();
+
+      if (renderer.xr.isPresenting) {
+        const xrCam = renderer.xr.getCamera();
+        if (hudAttachedToCamera !== xrCam) {
+          if (hudAttachedToCamera) {
+            hudAttachedToCamera.remove(arHudMesh);
+            hudAttachedToCamera.remove(arLegendMesh);
+            scene.remove(hudAttachedToCamera);
+          }
+          scene.add(xrCam);
+          xrCam.add(arHudMesh);
+          xrCam.add(arLegendMesh);
+          hudAttachedToCamera = xrCam;
+          updateArHud();
+          if (arLegendVisible) updateArLegend();
+        }
+      }
+
+      handleXRGamepads(dt);
+      renderer.render(scene, camera);
+    });
+  </script>
+</body>
+</html>
