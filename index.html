@@ -145,6 +145,60 @@
       <span id="slopeInfo">Boden: eben</span>
     </div>
 
+    <!-- Inschriften & Ornamente (Werkstatt) -->
+    <div class="row section-divider expert-only" role="group" aria-labelledby="inscriptionLabel">
+      <span class="label" id="inscriptionLabel"><strong>Inschrift / Ornament:</strong></span>
+      <textarea id="inscriptionTextInput" class="inscription-textarea" rows="2" maxlength="400" autocomplete="off" aria-label="Inschriftentext" placeholder="z. B. In liebevoller Erinnerung&#10;1948 – 2026"></textarea>
+    </div>
+
+    <div class="row expert-only">
+      <label class="label" for="inscriptionStyleSelect">Stil &amp; Schrift:</label>
+      <select id="inscriptionStyleSelect" aria-label="Inschriften-Stil">
+        <option value="gold" selected>Blattgold</option>
+        <option value="bronze">Bronze</option>
+        <option value="silver">Silber</option>
+        <option value="white">Weiß</option>
+        <option value="dark">Dunkel</option>
+        <option value="original">Original (nur Bild)</option>
+      </select>
+      <select id="inscriptionFontSelect" aria-label="Schriftart">
+        <option value="Georgia, serif" selected>Serif (Georgia)</option>
+        <option value='"Times New Roman", serif'>Klassisch (Times)</option>
+        <option value="Arial, sans-serif">Sans (Arial)</option>
+        <option value="Verdana, sans-serif">Breit (Verdana)</option>
+      </select>
+      <button type="button" id="inscriptionEngravedBtn" class="active" aria-pressed="true" title="Subtiler V-Schnitt-Schatten auf der Text-Canvas">V-Schnitt: AN</button>
+    </div>
+
+    <div class="row expert-only">
+      <label class="label" for="inscriptionImgInput">Bild / Ornament (PNG/WebP):</label>
+      <label class="fileBtn" for="inscriptionImgInput" title="PNG- oder WebP-Datei mit Transparenz laden (kein SVG)">
+        PNG / WebP wählen
+        <input type="file" id="inscriptionImgInput" accept=".png,.webp,image/png,image/webp">
+      </label>
+      <button type="button" id="inscriptionClearImgBtn" class="btn-icon" aria-label="Ausgewähltes Ornament verwerfen und zu Text wechseln" title="Bild verwerfen (zurück zu Text)" disabled>×</button>
+      <span id="inscriptionImgLabel" class="muted-note">Aktiv: Text</span>
+    </div>
+
+    <div class="row expert-only">
+      <label class="label" for="inscriptionWidthSlider">Größe &amp; Drehung:</label>
+      <input type="range" id="inscriptionWidthSlider" class="slider-compact" min="4" max="160" step="1" value="32" aria-label="Breite in Zentimetern">
+      <span id="inscriptionWidthVal" class="slider-val slider-val-sm">32 cm</span>
+      <input type="range" id="inscriptionHeightSlider" class="slider-compact" min="4" max="120" step="1" value="18" aria-label="Höhe in Zentimetern">
+      <span id="inscriptionHeightVal" class="slider-val slider-val-sm">18 cm</span>
+      <input type="range" id="inscriptionRollSlider" class="slider-compact" min="0" max="359" step="1" value="0" aria-label="Drehung in Grad">
+      <span id="inscriptionRollVal" class="slider-val slider-val-sm">0°</span>
+    </div>
+
+    <div class="row expert-only">
+      <span class="label">Platzierung:</span>
+      <div class="btn-group">
+        <button type="button" id="inscriptionPlaceBtn" class="slopeBtn" aria-pressed="false" title="Aktiviert den Klick-Modus – anschließend gewünschte Fläche am Stein anklicken">Auf Stein platzieren</button>
+        <button type="button" id="inscriptionRemoveLastBtn" disabled title="Zuletzt platzierte Inschrift entfernen">Letzte löschen</button>
+        <button type="button" id="inscriptionClearAllBtn" disabled title="Alle Inschriften vom Modell entfernen">Alle löschen</button>
+      </div>
+    </div>
+
     <!-- Kachelung & Hilfen -->
     <div class="row section-divider" role="group" aria-labelledby="helpersLabel">
       <span class="label" id="helpersLabel">Hilfen:</span>

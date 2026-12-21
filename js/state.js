@@ -1,0 +1,150 @@
+// ==========================================================================
+// 1. Imports
+// ==========================================================================
+import * as THREE from 'three';
+
+// ==========================================================================
+// 2. DOM-Referenzen (unveränderlich + Diagnose fehlender IDs)
+// ==========================================================================
+export const dom = Object.freeze({
+  ui: document.getElementById('ui'),
+  customerProjectTitle: document.getElementById('customerProjectTitle'),
+  customerProjectNote: document.getElementById('customerProjectNote'),
+  customerModeBtn: document.getElementById('customerModeBtn'),
+  exitCustomerBtn: document.getElementById('exitCustomerBtn'),
+  projectNameInput: document.getElementById('projectNameInput'),
+  projectNoteInput: document.getElementById('projectNoteInput'),
+  saveProjectBtn: document.getElementById('saveProjectBtn'),
+  loadProjectInput: document.getElementById('loadProjectInput'),
+  undoBtn: document.getElementById('undoBtn'),
+  posLockBtn: document.getElementById('posLockBtn'),
+  projectNotice: document.getElementById('projectNotice'),
+  projectNoticeText: document.getElementById('projectNoticeText'),
+  closeNoticeBtn: document.getElementById('closeNoticeBtn'),
+  modelInput: document.getElementById('modelInput'),
+  modelFileNameLabel: document.getElementById('modelFileNameLabel'),
+  errBox: document.getElementById('errBox'),
+  partsButtons: document.getElementById('partsButtons'),
+  libraryContent: document.getElementById('libraryContent'),
+  texInput: document.getElementById('texInput'),
+  normalInput: document.getElementById('normalInput'),
+  roughnessInput: document.getElementById('roughnessInput'),
+  clearRoughnessBtn: document.getElementById('clearRoughnessBtn'),
+  tileSizeSlider: document.getElementById('tileSizeSlider'),
+  tileSizeVal: document.getElementById('tileSizeVal'),
+  uvRotBtn: document.getElementById('uvRotBtn'),
+  sunAzimuthSlider: document.getElementById('sunAzimuthSlider'),
+  sunAzimuthVal: document.getElementById('sunAzimuthVal'),
+  desktopSkyBtn: document.getElementById('desktopSkyBtn'),
+  hdrInput: document.getElementById('hdrInput'),
+  hdrStatus: document.getElementById('hdrStatus'),
+  sinkDepthSlider: document.getElementById('sinkDepthSlider'),
+  sinkDepthVal: document.getElementById('sinkDepthVal'),
+  sinkResetBtn: document.getElementById('sinkResetBtn'),
+  slopeCalibBtn: document.getElementById('slopeCalibBtn'),
+  slopeResetBtn: document.getElementById('slopeResetBtn'),
+  groundClipBtn: document.getElementById('groundClipBtn'),
+  slopeInfo: document.getElementById('slopeInfo'),
+  wrapRepeat: document.getElementById('wrapRepeat'),
+  wrapMirror: document.getElementById('wrapMirror'),
+  plumbLockBtn: document.getElementById('plumbLockBtn'),
+  dimFrameBtn: document.getElementById('dimFrameBtn'),
+  legendBtn: document.getElementById('legendBtn'),
+  bgGreen: document.getElementById('bgGreen'),
+  bgBlack: document.getElementById('bgBlack'),
+  statusLine: document.getElementById('statusLine'),
+  dims: document.getElementById('dims'),
+  xrButton: document.getElementById('xrButton')
+});
+
+function getMissingDomKeys(domMap) {
+  return Object.entries(domMap)
+    .filter(([, el]) => el === null)
+    .map(([key]) => key);
+}
+
+const missingDomKeys = getMissingDomKeys(dom);
+if (missingDomKeys.length > 0) {
+  console.warn('[state.js] Fehlende DOM-Elemente:', missingDomKeys.join(', '));
+}
+
+// ==========================================================================
+// 3. Globaler Viewer-Zustand
+// ==========================================================================
+export const state = {
+  rawSizeCm: new THREE.Vector3(30, 30, 30),
+  modelParts: [],
+  selectedPartIndex: 0, // -1 = Alle Bauteile gleichzeitig
+  hoveredPartIndex: -1,
+  highlightTimeout: null,
+  loadedModelRaw: null,
+  currentModelFileName: '',
+  dimFrameVisible: true,
+  arLegendVisible: false,
+  plumbLockEnabled: true,
+  positionLocked: false,
+  customerMode: false,
+  desktopSkyVisible: false,
+  currentLightingKey: 'overcast',
+  sunAzimuthDeg: 35,
+  customHdrFileName: '',
+  vrKeyColor: new THREE.Color(0x00ff00),
+  stoneLibrary: [],
+  currentLibIndex: -1,
+  materialLoadToken: 0,
+  xrMode: 'immersive-vr',
+
+  // Gefälle & Einbautiefe
+  sinkDepthMeters: 0,
+  groundClipEnabled: true,
+  slopeCalibrationActive: false,
+  slopePoints: [],
+  slopeActive: false,
+  groundNormal: new THREE.Vector3(0, 1, 0),
+  groundAnchor: new THREE.Vector3(0, 0, 0),
+  slopeAngleDeg: 0,
+  slopeGradePct: 0,
+  lastClippingActive: false,
+
+  // Undo-Historie
+  undoStack: [],
+  undoInProgress: false,
+  tileDragSnapshotSaved: false,
+  sinkDragSnapshotSaved: false,
+  leftStickUndoSaved: false,
+  rightStickUndoSaved: false,
+
+  // HUD Hold-Fortschritt (Trigger / Y)
+  hudHoldProgress: 0,
+  hudHoldLabel: '',
+  lastRenderedHudHoldStep: -1,
+
+  // Aktiver XR-Grip
+  grabbedBy: null
+};
+
+// ==========================================================================
+// 4. Abgesicherte Bauteil-Helfer
+// ==========================================================================
+function isValidPartIndex(idx) {
+  return Number.isInteger(idx) && idx >= 0 && idx < state.modelParts.length;
+}
+
+export function getTargetParts() {
+  const parts = state.modelParts;
+  if (!Array.isArray(parts) || parts.length === 0) return [];
+  if (state.selectedPartIndex === -1 || parts.length === 1) {
+    return parts.filter(Boolean);
+  }
+  if (!isValidPartIndex(state.selectedPartIndex)) return [];
+  const part = parts[state.selectedPartIndex];
+  return part ? [part] : [];
+}
+
+export function getPrimaryPart() {
+  const parts = state.modelParts;
+  if (!Array.isArray(parts) || parts.length === 0) return null;
+  if (state.selectedPartIndex === -1) return parts[0] ?? null;
+  if (!isValidPartIndex(state.selectedPartIndex)) return null;
+  return parts[state.selectedPartIndex] ?? null;
+}
