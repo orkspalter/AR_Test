@@ -1,0 +1,479 @@
+/* ==========================================================================
+   1. Basis & Reset
+   ========================================================================== */
+:root {
+  color-scheme: dark;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #1a1a1a;
+  color: #ffffff;
+  font-family: sans-serif;
+  overflow: hidden;
+}
+
+/* ==========================================================================
+   2. Hauptpanel & Modus-Steuerung
+   ========================================================================== */
+#ui {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 10;
+  max-width: min(720px, calc(100vw - 28px));
+  max-height: calc(100vh - 105px);
+  max-height: calc(100dvh - 105px);
+  overflow-y: auto;
+  padding: 14px 18px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(10, 12, 18, 0.88);
+  line-height: 1.45;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+#ui.customer-mode {
+  max-width: min(580px, calc(100vw - 28px));
+  padding: 16px 20px;
+  background: rgba(12, 16, 24, 0.86);
+  border-color: rgba(123, 237, 159, 0.35);
+}
+
+#ui.customer-mode .expert-only { display: none !important; }
+#ui:not(.customer-mode) .customer-only { display: none !important; }
+
+/* ==========================================================================
+   3. Zeilen, Gruppen & Layout-Helfer (inkl. neuer HTML-Klassen)
+   ========================================================================== */
+.row {
+  margin-top: 8px;
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.row-top {
+  margin-top: 0;
+  justify-content: space-between;
+}
+
+.row-compact {
+  margin-top: 8px;
+}
+
+.btn-group {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.btn-group-wide {
+  gap: 7px;
+  align-items: center;
+}
+
+.btn-spaced {
+  margin-left: 4px;
+}
+
+.label {
+  font-size: 13px;
+  color: #b2bec3;
+  min-width: 175px;
+}
+
+#ui.customer-mode .label {
+  min-width: 130px;
+  color: #dfe4ea;
+}
+
+.section-divider {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.badge {
+  font-size: 11px;
+  color: #7bed9f;
+  background: rgba(123, 237, 159, 0.14);
+  border: 1px solid rgba(123, 237, 159, 0.35);
+  padding: 2px 7px;
+  border-radius: 99px;
+}
+
+.muted-note {
+  font-size: 12px;
+  color: #a4b0be;
+}
+
+.status-ok {
+  font-size: 12px;
+  color: #7bed9f;
+}
+
+.slider-val {
+  font-size: 13px;
+  color: #dfe4ea;
+}
+
+.slider-val-sm { min-width: 44px; }
+.slider-val-md { min-width: 68px; }
+
+/* ==========================================================================
+   4. Kundenkopfzeile
+   ========================================================================== */
+#customerHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding-bottom: 10px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+#customerHeader > div:first-child {
+  min-width: 0;
+}
+
+#customerHeader > .btn-group {
+  flex-shrink: 0;
+}
+
+#customerProjectTitle {
+  font-size: 17px;
+  font-weight: bold;
+  color: #ffffff;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+#customerProjectNote {
+  font-size: 12px;
+  color: #ced6e0;
+  margin-top: 3px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ==========================================================================
+   5. Buttons, Kontrast & Zustände (inkl. Hover- & Active-Fixes)
+   ========================================================================== */
+button {
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.2;
+  background: #2f3542;
+  color: #ffffff;
+  border: 1px solid #57606f;
+  padding: 5px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.btn-icon {
+  padding: 2px 7px;
+}
+
+button:hover:not(:disabled):not(.active) {
+  background: #3b4252;
+}
+
+button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Aktive Zustände: WCAG-AA-Kontrast (>= 5,4:1), kein Breiten-Sprung durch bold */
+button.active {
+  background: #1466c4;
+  border-color: #3b82f6;
+  color: #ffffff;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+}
+
+button.finishBtn.active,
+button.libBtn.active {
+  background: #0b7528;
+  border-color: #16a34a;
+  color: #ffffff;
+}
+
+button.partBtn.active {
+  background: #e67e22;
+  border-color: #f39c12;
+  color: #111111;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+
+button.lightBtn.active {
+  background: #0762ab;
+  border-color: #3898ec;
+  color: #ffffff;
+}
+
+button.lockBtn.active {
+  background: #c0392b;
+  border-color: #ff6b81;
+  color: #ffffff;
+}
+
+button.slopeBtn.active {
+  background: #b34700;
+  border-color: #ffa502;
+  color: #ffffff;
+}
+
+button.active:hover:not(:disabled) {
+  filter: brightness(1.12);
+}
+
+/* Spezial-Aktionsbuttons */
+button.modeBtn {
+  background: #2d3436;
+  border-color: #7bed9f;
+  color: #7bed9f;
+  font-weight: bold;
+}
+
+button.modeBtn:hover:not(:disabled) {
+  background: #1e3d2b;
+}
+
+button.projBtn {
+  background: #2c3e50;
+  border-color: #70a1ff;
+}
+
+button.projBtn:hover:not(:disabled) {
+  background: #34495e;
+}
+
+button.undoBtn {
+  background: #2f3640;
+  border-color: #eccc68;
+  color: #ffeaa7;
+}
+
+button.undoBtn:hover:not(:disabled) {
+  background: #3d4030;
+}
+
+/* ==========================================================================
+   6. Eingabefelder, Datei-Button & Tastatur-Fokus
+   ========================================================================== */
+input[type="range"] {
+  width: 165px;
+  max-width: 100%;
+  cursor: pointer;
+  accent-color: #1e90ff;
+}
+
+input[type="text"] {
+  font-family: inherit;
+  background: #1e2430;
+  color: #ffffff;
+  border: 1px solid #57606f;
+  border-radius: 6px;
+  padding: 5px 8px;
+  font-size: 13px;
+  width: min(195px, 100%);
+}
+
+input[type="text"].note-input {
+  width: min(260px, 100%);
+}
+
+input[type="file"] {
+  max-width: 100%;
+  font-size: 12px;
+}
+
+label.fileBtn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  font-size: 13px;
+  line-height: 1.2;
+  background: #2c3e50;
+  color: #ffffff;
+  border: 1px solid #70a1ff;
+  padding: 5px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+label.fileBtn:hover {
+  background: #34495e;
+}
+
+label.fileBtn:active {
+  transform: translateY(1px);
+}
+
+label.fileBtn input[type="file"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+button:focus-visible,
+input:focus-visible,
+label.fileBtn:focus-within {
+  outline: 2px solid #70a1ff;
+  outline-offset: 2px;
+}
+
+label.fileBtn input[type="file"]:focus-visible {
+  outline: none;
+}
+
+/* ==========================================================================
+   7. Hinweise, Statusmeldungen & WebXR-Startbutton
+   ========================================================================== */
+#projectNotice {
+  display: none;
+  margin-top: 9px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: rgba(255, 165, 2, 0.14);
+  border: 1px solid rgba(255, 165, 2, 0.55);
+  font-size: 12px;
+  color: #ffeaa7;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+#projectNotice.visible {
+  display: flex;
+}
+
+#projectNoticeText {
+  min-width: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  flex: 1;
+}
+
+#xrButton {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  max-width: calc(100vw - 28px);
+  padding: 14px 26px;
+  font-size: 16px;
+  font-weight: bold;
+  text-align: center;
+  background: #1466c4;
+  border: none;
+  border-radius: 8px;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+#xrButton:hover:not(:disabled) {
+  filter: brightness(1.12);
+}
+
+#xrButton:active:not(:disabled) {
+  transform: translate(-50%, 1px);
+}
+
+#xrButton:disabled {
+  background: #555555;
+  cursor: not-allowed;
+}
+
+#statusLine {
+  font-size: 13px;
+  color: #7bed9f;
+  margin-top: 9px;
+  font-weight: bold;
+  overflow-wrap: anywhere;
+}
+
+#dims {
+  font-size: 13px;
+  color: #a4b0be;
+  margin-top: 3px;
+}
+
+#slopeInfo {
+  font-size: 12px;
+  color: #74b9ff;
+}
+
+#help {
+  font-size: 12px;
+  color: #ced6e0;
+  margin-top: 6px;
+}
+
+#errBox {
+  font-size: 12px;
+  color: #ff6b81;
+  margin-top: 5px;
+  overflow-wrap: anywhere;
+}
+
+#errBox:empty,
+#modelFileNameLabel:empty,
+#hdrStatus:empty,
+#customerProjectNote:empty {
+  display: none;
+}
+
+/* ==========================================================================
+   8. Responsive Anpassungen (Schmale Displays / Mobilgeräte)
+   ========================================================================== */
+@media (max-width: 600px) {
+  #ui,
+  #ui.customer-mode {
+    top: 10px;
+    left: 10px;
+    max-width: calc(100vw - 20px);
+    max-height: calc(100vh - 90px);
+    max-height: calc(100dvh - 90px);
+    padding: 12px;
+  }
+
+  .label,
+  #ui.customer-mode .label {
+    min-width: 0;
+    flex-basis: 100%;
+  }
+
+  input[type="text"],
+  input[type="text"].note-input,
+  input[type="range"] {
+    width: 100%;
+  }
+
+  #xrButton {
+    bottom: 14px;
+    max-width: calc(100vw - 20px);
+    padding: 12px 18px;
+    font-size: 15px;
+  }
+}
