@@ -16,6 +16,7 @@ import {
   handleResize
 } from './scene.js';
 import {
+  initGround,
   isClippingActiveNow,
   groundClipPlane,
   updateModelGroundPosition,
@@ -578,6 +579,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 // ==========================================================================
 // 13. Startzustand aufbauen & Fallback-Wächter deaktivieren
 // ==========================================================================
+initGround();
 setupXRControllers();
 applyLightingPreset('overcast');
 setPartsFromGeometries([{
