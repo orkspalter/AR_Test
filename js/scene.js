@@ -1,0 +1,294 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { LIGHTING_PRESETS, clamp01, smoothstep } from './config.js';
+import { state, dom } from './state.js';
+import { updateArHud } from './hud.js';
+
+export const scene = new THREE.Scene();
+export const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.01, 100);
+camera.position.set(0, 1.2, 1.5);
+
+export const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.95;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.localClippingEnabled = true;
+renderer.xr.enabled = true;
+renderer.xr.setReferenceSpaceType('local-floor');
+if (renderer.xr.setFramebufferScaleFactor) {
+  renderer.xr.setFramebufferScaleFactor(1.25);
+}
+document.body.appendChild(renderer.domElement);
+
+export const MAX_GPU_TEX = Math.min(4096, renderer.capabilities.maxTextureSize || 4096);
+export const MAX_ANISO = renderer.capabilities.getMaxAnisotropy();
+
+export const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0.3, -1.2);
+controls.update();
+
+const pmremGenerator = new THREE.PMREMGenerator(renderer);
+pmremGenerator.compileEquirectangularShader();
+const rgbeLoader = new RGBELoader();
+rgbeLoader.setDataType(THREE.HalfFloatType);
+
+let currentEnvRenderTarget = null;
+let currentSkyPreviewTex = null;
+
+export const hemiLight = new THREE.HemisphereLight(0xdbe6f2, 0x6b675f, 0.95);
+scene.add(hemiLight);
+
+export const keyLight = new THREE.DirectionalLight(0xfff8ee, 0.85);
+keyLight.position.set(1.8, 4.2, 2.2);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(2048, 2048);
+keyLight.shadow.camera.near = 0.5;
+keyLight.shadow.camera.far = 14.0;
+keyLight.shadow.camera.left = -2.4;
+keyLight.shadow.camera.right = 2.4;
+keyLight.shadow.camera.top = 2.4;
+keyLight.shadow.camera.bottom = -2.4;
+keyLight.shadow.bias = -0.0004;
+keyLight.shadow.radius = 8.0;
+scene.add(keyLight);
+scene.add(keyLight.target);
+
+export const shadowMat = new THREE.ShadowMaterial({ opacity: 0.28 });
+export const shadowPlane = new THREE.Mesh(new THREE.PlaneGeometry(5.0, 5.0), shadowMat);
+shadowPlane.rotation.x = -Math.PI / 2;
+shadowPlane.position.set(0, 0.001, -1.2);
+shadowPlane.receiveShadow = true;
+scene.add(shadowPlane);
+
+export const modelGroup = new THREE.Group();
+modelGroup.position.set(0, 0, -1.2);
+scene.add(modelGroup);
+
+export const pivotGroup = new THREE.Group();
+modelGroup.add(pivotGroup);
+
+export const dimFrameGroup = new THREE.Group();
+modelGroup.add(dimFrameGroup);
+
+export function createProceduralSkyCanvas(preset, width = 512, height = 256) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  const imgData = ctx.createImageData(width, height);
+  const data = imgData.data;
+
+  const elRad = THREE.MathUtils.degToRad(preset.sunElevationDeg);
+  const sx = 0;
+  const sy = Math.sin(elRad);
+  const sz = Math.cos(elRad);
+
+  for (let py = 0; py < height; py++) {
+    const v = 1.0 - (py + 0.5) / height;
+    const lat = (v - 0.5) * Math.PI;
+    const cosLat = Math.cos(lat);
+    const dy = Math.sin(lat);
+
+    for (let px = 0; px < width; px++) {
+      const u = (px + 0.5) / width;
+      const lon = (u - 0.5) * Math.PI * 2.0;
+      const dx = cosLat * Math.cos(lon);
+      const dz = cosLat * Math.sin(lon);
+
+      let r, g, b;
+
+      if (dy >= 0) {
+        const skyT = Math.pow(clamp01(dy), 0.55);
+        r = preset.horizonColor[0] + (preset.zenithColor[0] - preset.horizonColor[0]) * skyT;
+        g = preset.horizonColor[1] + (preset.zenithColor[1] - preset.horizonColor[1]) * skyT;
+        b = preset.horizonColor[2] + (preset.zenithColor[2] - preset.horizonColor[2]) * skyT;
+
+        const c1 = Math.sin(lon * 2.0 + 0.5) * Math.cos(dy * 8.5 - 0.6);
+        const c2 = Math.sin(lon * 5.0 - 1.3 + dy * 4.0) * 0.5;
+        const c3 = Math.cos(lon * 9.0 + 0.8 - dy * 7.0) * 0.25;
+        const cloudRaw = (c1 + c2 + c3) * 0.5 + 0.5;
+        const cloudMask = smoothstep(preset.cloudThreshold, 0.96, cloudRaw)
+          * smoothstep(0.05, 0.24, dy)
+          * preset.cloudAmount;
+
+        r = r + (preset.cloudColor[0] - r) * cloudMask;
+        g = g + (preset.cloudColor[1] - g) * cloudMask;
+        b = b + (preset.cloudColor[2] - b) * cloudMask;
+
+        const sunDot = Math.max(0, dx * sx + dy * sy + dz * sz);
+        const glow = Math.pow(sunDot, preset.sunGlowPower) * preset.sunGlowStrength;
+        const core = Math.pow(sunDot, preset.sunCorePower) * preset.sunCoreStrength;
+        const sunMix = glow + core;
+
+        r += preset.sunColorRGB[0] * sunMix;
+        g += preset.sunColorRGB[1] * sunMix;
+        b += preset.sunColorRGB[2] * sunMix;
+
+        const treeH = 0.045
+          + 0.024 * Math.sin(lon * 5.0 + 0.3)
+          + 0.015 * Math.cos(lon * 11.0 - 0.9)
+          + 0.009 * Math.sin(lon * 21.0 + 1.7);
+        const treeFade = (1.0 - smoothstep(treeH * 0.60, treeH + 0.014, dy)) * preset.foliageOpacity;
+        const leafVar = 0.86 + 0.14 * Math.sin(lon * 17.0 + dy * 40.0);
+
+        r = r + (preset.foliageColor[0] * leafVar - r) * treeFade;
+        g = g + (preset.foliageColor[1] * leafVar - g) * treeFade;
+        b = b + (preset.foliageColor[2] * leafVar - b) * treeFade;
+      } else {
+        const groundT = Math.pow(clamp01(-dy), 0.45);
+        const edgeBlend = 0.55;
+        const edgeR = preset.foliageColor[0] * edgeBlend + preset.horizonColor[0] * (1 - edgeBlend);
+        const edgeG = preset.foliageColor[1] * edgeBlend + preset.horizonColor[1] * (1 - edgeBlend);
+        const edgeB = preset.foliageColor[2] * edgeBlend + preset.horizonColor[2] * (1 - edgeBlend);
+
+        r = edgeR + (preset.groundColor[0] - edgeR) * groundT;
+        g = edgeG + (preset.groundColor[1] - edgeG) * groundT;
+        b = edgeB + (preset.groundColor[2] - edgeB) * groundT;
+      }
+
+      const idx = (py * width + px) * 4;
+      data[idx] = Math.min(255, Math.max(0, Math.round(r)));
+      data[idx + 1] = Math.min(255, Math.max(0, Math.round(g)));
+      data[idx + 2] = Math.min(255, Math.max(0, Math.round(b)));
+      data[idx + 3] = 255;
+    }
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+  return canvas;
+}
+
+export function updateEnvironmentRotation() {
+  const azRad = THREE.MathUtils.degToRad(state.sunAzimuthDeg);
+  if (scene.environmentRotation) scene.environmentRotation.set(0, -azRad, 0);
+  if (scene.backgroundRotation) scene.backgroundRotation.set(0, -azRad, 0);
+}
+
+export function updateSunLightPosition() {
+  const preset = LIGHTING_PRESETS[state.currentLightingKey] || LIGHTING_PRESETS.overcast;
+  const azRad = THREE.MathUtils.degToRad(state.sunAzimuthDeg);
+  const elRad = THREE.MathUtils.degToRad(preset.sunElevationDeg);
+  const dist = 5.5;
+  const horiz = Math.cos(elRad) * dist;
+
+  keyLight.position.set(
+    modelGroup.position.x + Math.sin(azRad) * horiz,
+    Math.max(0.6, Math.sin(elRad) * dist) + modelGroup.position.y,
+    modelGroup.position.z + Math.cos(azRad) * horiz
+  );
+  keyLight.target.position.copy(modelGroup.position);
+  keyLight.target.updateMatrixWorld();
+}
+
+export function applyDesktopBackground() {
+  if (renderer.xr.isPresenting) return;
+  if (state.desktopSkyVisible && currentSkyPreviewTex && state.currentLightingKey !== 'custom_hdr') {
+    scene.background = currentSkyPreviewTex;
+    renderer.setClearAlpha(1);
+  } else {
+    scene.background = null;
+    renderer.setClearAlpha(0);
+  }
+}
+
+export function getActiveLightingLabel() {
+  if (state.currentLightingKey === 'custom_hdr') return 'Eigenes HDRI';
+  const preset = LIGHTING_PRESETS[state.currentLightingKey];
+  return preset ? preset.label : 'Bewölkt';
+}
+
+export function applyLightingPreset(key) {
+  const preset = LIGHTING_PRESETS[key];
+  if (!preset) return;
+
+  state.currentLightingKey = key;
+  state.customHdrFileName = '';
+  dom.hdrStatus.textContent = '';
+
+  const skyCanvas = createProceduralSkyCanvas(preset, 512, 256);
+  const newSkyTex = new THREE.CanvasTexture(skyCanvas);
+  newSkyTex.mapping = THREE.EquirectangularReflectionMapping;
+  newSkyTex.colorSpace = THREE.SRGBColorSpace;
+  newSkyTex.needsUpdate = true;
+
+  const newEnvRT = pmremGenerator.fromEquirectangular(newSkyTex);
+  if (currentEnvRenderTarget) currentEnvRenderTarget.dispose();
+  if (currentSkyPreviewTex) currentSkyPreviewTex.dispose();
+  currentEnvRenderTarget = newEnvRT;
+  currentSkyPreviewTex = newSkyTex;
+
+  scene.environment = newEnvRT.texture;
+  scene.environmentIntensity = preset.envIntensity;
+
+  hemiLight.color.setHex(preset.hemiSky);
+  hemiLight.groundColor.setHex(preset.hemiGround);
+  hemiLight.intensity = preset.hemiIntensity;
+
+  keyLight.color.setHex(preset.sunHex);
+  keyLight.intensity = preset.sunIntensity;
+  keyLight.shadow.radius = preset.shadowRadius;
+  shadowMat.opacity = preset.shadowOpacity;
+
+  renderer.toneMappingExposure = preset.exposure;
+
+  document.querySelectorAll('.lightBtn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.light === key);
+  });
+
+  updateEnvironmentRotation();
+  updateSunLightPosition();
+  applyDesktopBackground();
+  if (state.modelParts.length > 0) updateArHud();
+}
+
+export function loadCustomHdri(file) {
+  dom.errBox.textContent = '';
+  dom.hdrStatus.textContent = `Lade ${file.name}...`;
+
+  const objUrl = URL.createObjectURL(file);
+  rgbeLoader.load(
+    objUrl,
+    (hdrTex) => {
+      try {
+        hdrTex.mapping = THREE.EquirectangularReflectionMapping;
+        const newEnvRT = pmremGenerator.fromEquirectangular(hdrTex);
+        hdrTex.dispose();
+        URL.revokeObjectURL(objUrl);
+
+        if (currentEnvRenderTarget) currentEnvRenderTarget.dispose();
+        currentEnvRenderTarget = newEnvRT;
+        state.currentLightingKey = 'custom_hdr';
+        state.customHdrFileName = file.name;
+
+        scene.environment = newEnvRT.texture;
+        scene.environmentIntensity = 0.85;
+        document.querySelectorAll('.lightBtn').forEach(btn => btn.classList.remove('active'));
+        dom.hdrStatus.textContent = `Aktiv: ${file.name}`;
+        updateEnvironmentRotation();
+        applyDesktopBackground();
+        updateArHud();
+      } catch (err) {
+        hdrTex.dispose();
+        URL.revokeObjectURL(objUrl);
+        dom.hdrStatus.textContent = '';
+        dom.errBox.textContent = 'HDRI-Fehler: ' + err.message;
+      }
+    },
+    undefined,
+    () => {
+      URL.revokeObjectURL(objUrl);
+      dom.hdrStatus.textContent = '';
+      dom.errBox.textContent = `HDRI konnte nicht geladen werden: ${file.name}`;
+    }
+  );
+}
+
+export function handleResize() {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+}

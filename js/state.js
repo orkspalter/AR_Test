@@ -54,7 +54,23 @@ export const dom = Object.freeze({
   bgBlack: document.getElementById('bgBlack'),
   statusLine: document.getElementById('statusLine'),
   dims: document.getElementById('dims'),
-  xrButton: document.getElementById('xrButton')
+  xrButton: document.getElementById('xrButton'),
+  inscriptionTextInput: document.getElementById('inscriptionTextInput'),
+  inscriptionStyleSelect: document.getElementById('inscriptionStyleSelect'),
+  inscriptionFontSelect: document.getElementById('inscriptionFontSelect'),
+  inscriptionEngravedBtn: document.getElementById('inscriptionEngravedBtn'),
+  inscriptionImgInput: document.getElementById('inscriptionImgInput'),
+  inscriptionClearImgBtn: document.getElementById('inscriptionClearImgBtn'),
+  inscriptionImgLabel: document.getElementById('inscriptionImgLabel'),
+  inscriptionWidthSlider: document.getElementById('inscriptionWidthSlider'),
+  inscriptionHeightSlider: document.getElementById('inscriptionHeightSlider'),
+  inscriptionRollSlider: document.getElementById('inscriptionRollSlider'),
+  inscriptionWidthVal: document.getElementById('inscriptionWidthVal'),
+  inscriptionHeightVal: document.getElementById('inscriptionHeightVal'),
+  inscriptionRollVal: document.getElementById('inscriptionRollVal'),
+  inscriptionPlaceBtn: document.getElementById('inscriptionPlaceBtn'),
+  inscriptionRemoveLastBtn: document.getElementById('inscriptionRemoveLastBtn'),
+  inscriptionClearAllBtn: document.getElementById('inscriptionClearAllBtn')
 });
 
 function getMissingDomKeys(domMap) {
@@ -120,7 +136,15 @@ export const state = {
   lastRenderedHudHoldStep: -1,
 
   // Aktiver XR-Grip
-  grabbedBy: null
+  grabbedBy: null,
+
+  //Inscriptions
+  inscriptions: [],
+  inscriptionAssets: new Map(),
+  inscriptionPlaceMode: false,
+  inscriptionEngraved: true,
+  pendingInscriptionAssetId: null,
+  pendingInscriptionFileName: '',
 };
 
 // ==========================================================================

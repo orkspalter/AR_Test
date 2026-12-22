@@ -346,6 +346,41 @@ label.fileBtn input[type="file"]:focus-visible {
   outline: none;
 }
 
+/* In styles.css (Bereich 6 ergänzen) */
+.inscription-textarea,
+select {
+  font-family: inherit;
+  font-size: 13px;
+  color: #ffffff;
+  background: #1e2430;
+  border: 1px solid #57606f;
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+
+.inscription-textarea {
+  width: min(460px, 100%);
+  min-height: 44px;
+  resize: vertical;
+}
+
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #70a1ff;
+  outline-offset: 2px;
+}
+
+input[type="range"].slider-compact {
+  width: 96px;
+}
+
+@media (max-width: 600px) {
+  .inscription-textarea,
+  input[type="range"].slider-compact {
+    width: 100%;
+  }
+}
+
 /* ==========================================================================
    7. Hinweise, Statusmeldungen & WebXR-Startbutton
    ========================================================================== */
