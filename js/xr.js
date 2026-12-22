@@ -1,0 +1,529 @@
+import * as THREE from 'three';
+import {
+  HOLD_RESET_MS,
+  DBLCLICK_WINDOW_MS,
+  UNDO_HOLD_MS,
+  MAX_UNDO_STEPS,
+  finishKeys,
+  clamp01,
+  withTimeout
+} from './config.js';
+import { state, dom, getPrimaryPart } from './state.js';
+import { scene, renderer, modelGroup, applyDesktopBackground, updateSunLightPosition } from './scene.js';
+import {
+  isClippingActiveNow,
+  groundClipPlane,
+  getGroundHeightAt,
+  updateModelGroundPosition,
+  updateSlopeVisuals,
+  recordSlopePoint
+} from './ground.js';
+import { updateArHud, updateArLegend, toggleArLegend, detachHudFromCamera } from './hud.js';
+import {
+  refreshPartEmissive,
+  flashSelectedParts,
+  syncUIWithSelectedPart,
+  selectNextPart,
+  setDimFrameVisible
+} from './models.js';
+import { setTileSizeMeters, rotateUVGrain, applyFinish, applyLibraryPreset } from './materials.js';
+import { pushUndoSnapshot, undoLastAction } from './project.js';
+
+const controllers = [];
+const grips = [];
+const lasers = [];
+const tipDots = [];
+const triggerStates = [
+  { held: false, startTime: 0, holdFired: false, lastShortClickTime: 0 },
+  { held: false, startTime: 0, holdFired: false, lastShortClickTime: 0 }
+];
+const grabStartCtrlPos = new THREE.Vector3();
+const grabStartModelPos = new THREE.Vector3();
+let grabStartCtrlYaw = 0;
+let grabStartModelYaw = 0;
+
+const xrRaycaster = new THREE.Raycaster();
+const xrTempMatrix = new THREE.Matrix4();
+
+let prevRightA = false;
+let prevRightB = false;
+let prevRightStickClick = false;
+let prevLeftStickClick = false;
+let prevLeftX = false;
+let prevLeftY = false;
+let leftYHoldStartTime = 0;
+let leftYHoldFired = false;
+
+export function setVrKeyColorHex(hex) {
+  state.vrKeyColor = new THREE.Color(hex);
+  const isBlack = state.vrKeyColor.getHex() === 0x000000;
+  dom.bgBlack.classList.toggle('active', isBlack);
+  dom.bgGreen.classList.toggle('active', !isBlack);
+  if (renderer.xr.isPresenting && state.xrMode === 'immersive-vr') {
+    scene.background = state.vrKeyColor;
+  }
+}
+
+export function setPositionLocked(locked) {
+  state.positionLocked = Boolean(locked);
+  dom.posLockBtn.classList.toggle('active', state.positionLocked);
+  dom.posLockBtn.textContent = state.positionLocked ? 'Position: GESPERRT' : 'Position: FREI';
+  if (state.positionLocked && state.grabbedBy !== null) {
+    if (!state.plumbLockEnabled) scene.attach(modelGroup);
+    state.grabbedBy = null;
+  }
+  if (state.arLegendVisible) updateArLegend();
+  if (state.modelParts.length > 0) updateArHud();
+  dom.statusLine.textContent = state.positionLocked
+    ? 'Position gesperrt – Material & Bearbeitung bleiben änderbar.'
+    : 'Position wieder freigegeben.';
+}
+
+export async function initXRButton() {
+  if (!('xr' in navigator)) {
+    dom.xrButton.textContent = 'WebXR nicht verfügbar (HTTPS prüfen)';
+    return;
+  }
+  const arOk = await withTimeout(navigator.xr.isSessionSupported('immersive-ar'), 2500).catch(() => false);
+  if (arOk) {
+    state.xrMode = 'immersive-ar';
+    dom.xrButton.textContent = 'START AR (PASSTHROUGH)';
+    dom.xrButton.disabled = false;
+    return;
+  }
+  const vrOk = await withTimeout(navigator.xr.isSessionSupported('immersive-vr'), 2500).catch(() => false);
+  if (vrOk) {
+    state.xrMode = 'immersive-vr';
+    dom.xrButton.textContent = 'START VR (FÜR ROOM VIEW)';
+    dom.xrButton.disabled = false;
+    return;
+  }
+  state.xrMode = 'immersive-vr';
+  dom.xrButton.textContent = 'START VR (DIREKTSTART)';
+  dom.xrButton.disabled = false;
+}
+
+export async function startXRSession() {
+  try {
+    const session = await navigator.xr.requestSession(state.xrMode, {
+      optionalFeatures: ['local-floor', 'bounded-floor']
+    });
+    if (state.xrMode === 'immersive-ar') {
+      scene.background = null;
+      renderer.setClearAlpha(0);
+    } else {
+      scene.background = state.vrKeyColor;
+      renderer.setClearAlpha(1);
+    }
+    await renderer.xr.setSession(session);
+    session.addEventListener('end', () => {
+      applyDesktopBackground();
+      state.hoveredPartIndex = -1;
+      refreshPartEmissive();
+      state.hudHoldProgress = 0;
+      state.hudHoldLabel = '';
+      state.lastRenderedHudHoldStep = -1;
+      leftYHoldStartTime = 0;
+      leftYHoldFired = false;
+      triggerStates.forEach(st => { st.held = false; st.holdFired = false; });
+      detachHudFromCamera();
+      if (state.grabbedBy !== null) {
+        if (!state.plumbLockEnabled) scene.attach(modelGroup);
+        state.grabbedBy = null;
+      }
+    });
+  } catch (err) {
+    dom.errBox.textContent = 'XR-Start fehlgeschlagen: ' + err.message;
+  }
+}
+
+function getControllerYaw(obj) {
+  const quat = new THREE.Quaternion();
+  obj.getWorldQuaternion(quat);
+  const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(quat);
+  return Math.atan2(-fwd.x, -fwd.z);
+}
+
+function getRightControllerIndex() {
+  return controllers.findIndex(c => c.userData.handedness === 'right');
+}
+
+function performTriggerReset() {
+  if (state.positionLocked) {
+    dom.statusLine.textContent = 'Position ist GESPERRT – Reset blockiert.';
+    updateArHud();
+    return;
+  }
+  if (state.grabbedBy !== null) {
+    if (!state.plumbLockEnabled) scene.attach(modelGroup);
+    state.grabbedBy = null;
+  }
+  pushUndoSnapshot('Position vor dir abgesetzt');
+  const xrCam = renderer.xr.getCamera();
+  const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(xrCam.quaternion);
+  dir.y = 0;
+  if (dir.lengthSq() < 1e-5) dir.set(0, 0, -1);
+  dir.normalize();
+
+  const tx = xrCam.position.x + dir.x * 1.2;
+  const tz = xrCam.position.z + dir.z * 1.2;
+  modelGroup.position.x = tx;
+  modelGroup.position.z = tz;
+  modelGroup.position.y = getGroundHeightAt(tx, tz) - state.sinkDepthMeters;
+
+  const yaw = Math.atan2(xrCam.position.x - tx, xrCam.position.z - tz);
+  modelGroup.rotation.set(0, yaw, 0);
+  updateSlopeVisuals();
+  updateSunLightPosition();
+  dom.statusLine.textContent = 'Modell 1,2 m vor dir auf dem Boden abgesetzt.';
+  updateArHud();
+}
+
+export function setupXRControllers() {
+  if (controllers.length > 0) return;
+
+  for (let i = 0; i < 2; i++) {
+    const controller = renderer.xr.getController(i);
+    const grip = renderer.xr.getControllerGrip(i);
+    controllers.push(controller);
+    grips.push(grip);
+
+    // Feiner Laserstrahl + Trefferpunkt (wird am rechten Controller angezeigt)
+    const lineGeom = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, 0, -3.5)
+    ]);
+    const lineMat = new THREE.LineBasicMaterial({ color: 0x00d2ff, transparent: true, opacity: 0.45 });
+    const laserLine = new THREE.Line(lineGeom, lineMat);
+    laserLine.visible = false;
+    controller.add(laserLine);
+
+    const dotMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.012, 12, 12),
+      new THREE.MeshBasicMaterial({ color: 0x00d2ff, depthTest: false })
+    );
+    dotMesh.renderOrder = 995;
+    dotMesh.visible = false;
+    controller.add(dotMesh);
+    lasers.push({ line: laserLine, dot: dotMesh, lineMat });
+
+    // Kleiner Spitze-Indikator für 3-Punkt-Gefälle
+    const tipDot = new THREE.Mesh(
+      new THREE.SphereGeometry(0.014, 12, 12),
+      new THREE.MeshBasicMaterial({ color: 0xffa502, depthTest: false })
+    );
+    tipDot.renderOrder = 996;
+    tipDot.visible = false;
+    grip.add(tipDot);
+    tipDots.push(tipDot);
+
+    controller.addEventListener('connected', (ev) => {
+      controller.userData.handedness = ev.data ? ev.data.handedness : '';
+    });
+
+    controller.addEventListener('disconnected', () => {
+      controller.userData.handedness = '';
+      triggerStates[i].held = false;
+      triggerStates[i].holdFired = false;
+      lasers[i].line.visible = false;
+      lasers[i].dot.visible = false;
+    });
+
+    grip.addEventListener('squeezestart', () => {
+      if (state.positionLocked) {
+        dom.statusLine.textContent = 'Position ist GESPERRT – Greifen blockiert.';
+        updateArHud();
+        return;
+      }
+      pushUndoSnapshot('Modell verschoben / gedreht');
+      state.grabbedBy = i;
+      if (state.plumbLockEnabled) {
+        modelGroup.rotation.x = 0;
+        modelGroup.rotation.z = 0;
+        updateModelGroundPosition();
+        grip.getWorldPosition(grabStartCtrlPos);
+        grabStartModelPos.copy(modelGroup.position);
+        grabStartCtrlYaw = getControllerYaw(grip);
+        grabStartModelYaw = modelGroup.rotation.y;
+      } else {
+        grip.attach(modelGroup);
+      }
+    });
+
+    grip.addEventListener('squeezeend', () => {
+      if (state.grabbedBy === i) {
+        if (!state.plumbLockEnabled) scene.attach(modelGroup);
+        state.grabbedBy = null;
+      }
+    });
+
+    controller.addEventListener('selectstart', () => {
+      const st = triggerStates[i];
+      st.held = true;
+      st.startTime = performance.now();
+      st.holdFired = false;
+
+      if (state.slopeCalibrationActive) {
+        st.holdFired = true;
+        const tipPos = new THREE.Vector3();
+        grip.getWorldPosition(tipPos);
+        recordSlopePoint(tipPos);
+      }
+    });
+
+    controller.addEventListener('selectend', () => {
+      const st = triggerStates[i];
+      if (!st.held) return;
+      const wasHandled = st.holdFired;
+      const now = performance.now();
+      st.held = false;
+      st.holdFired = false;
+
+      if (state.hudHoldLabel.includes('Reset')) {
+        state.hudHoldProgress = 0;
+        state.hudHoldLabel = '';
+        state.lastRenderedHudHoldStep = -1;
+        updateArHud();
+      }
+
+      if (wasHandled) return;
+
+      // Doppelklick -> Reset
+      if (now - st.lastShortClickTime <= DBLCLICK_WINDOW_MS) {
+        st.lastShortClickTime = 0;
+        performTriggerReset();
+        return;
+      }
+
+      st.lastShortClickTime = now;
+
+      // Kurzer Klick am rechten Controller -> anvisiertes Bauteil wählen
+      const rightIdx = getRightControllerIndex();
+      const isLaserCtrl = (i === rightIdx || (rightIdx === -1 && i === 1));
+      if (isLaserCtrl && state.hoveredPartIndex >= 0 && state.hoveredPartIndex < state.modelParts.length) {
+        state.selectedPartIndex = state.hoveredPartIndex;
+        syncUIWithSelectedPart();
+        flashSelectedParts();
+      }
+    });
+
+    scene.add(controller);
+    scene.add(grip);
+  }
+}
+
+export function updateGrabTransform() {
+  if (state.grabbedBy === null || !state.plumbLockEnabled || state.positionLocked || !grips[state.grabbedBy]) return;
+  const currCtrlPos = new THREE.Vector3();
+  grips[state.grabbedBy].getWorldPosition(currCtrlPos);
+  modelGroup.position.x = grabStartModelPos.x + (currCtrlPos.x - grabStartCtrlPos.x);
+  modelGroup.position.z = grabStartModelPos.z + (currCtrlPos.z - grabStartCtrlPos.z);
+  updateModelGroundPosition();
+
+  const currYaw = getControllerYaw(grips[state.grabbedBy]);
+  modelGroup.rotation.set(0, grabStartModelYaw + (currYaw - grabStartCtrlYaw), 0);
+}
+
+export function updateLaserAndHover() {
+  const presenting = renderer.xr.isPresenting;
+  const rightIdx = getRightControllerIndex();
+  const activeLaserIdx = rightIdx >= 0 ? rightIdx : (presenting ? 1 : -1);
+
+  tipDots.forEach(dot => { dot.visible = presenting && state.slopeCalibrationActive; });
+
+  let nextHover = -1;
+  for (let i = 0; i < 2; i++) {
+    const l = lasers[i];
+    if (!presenting || i !== activeLaserIdx || state.slopeCalibrationActive || state.modelParts.length === 0) {
+      l.line.visible = false;
+      l.dot.visible = false;
+      continue;
+    }
+
+    const ctrl = controllers[i];
+    xrTempMatrix.identity().extractRotation(ctrl.matrixWorld);
+    xrRaycaster.ray.origin.setFromMatrixPosition(ctrl.matrixWorld);
+    xrRaycaster.ray.direction.set(0, 0, -1).applyMatrix4(xrTempMatrix);
+
+    const hits = xrRaycaster.intersectObjects(state.modelParts.map(p => p.mesh), false);
+    const clipActive = isClippingActiveNow();
+    const validHit = hits.find(h => !clipActive || groundClipPlane.distanceToPoint(h.point) >= -0.002);
+
+    l.line.visible = true;
+    const posAttr = l.line.geometry.attributes.position;
+    if (validHit) {
+      const dist = Math.max(0.05, validHit.distance);
+      posAttr.setXYZ(1, 0, 0, -dist);
+      posAttr.needsUpdate = true;
+      l.lineMat.opacity = 0.92;
+      l.lineMat.color.setHex(0x00d2ff);
+      l.dot.visible = true;
+      l.dot.position.set(0, 0, -dist);
+      nextHover = state.modelParts.findIndex(p => p.mesh === validHit.object);
+    } else {
+      posAttr.setXYZ(1, 0, 0, -3.0);
+      posAttr.needsUpdate = true;
+      l.lineMat.opacity = 0.30;
+      l.lineMat.color.setHex(0x74b9ff);
+      l.dot.visible = false;
+    }
+  }
+
+  if (nextHover !== state.hoveredPartIndex) {
+    state.hoveredPartIndex = nextHover;
+    refreshPartEmissive();
+    if (presenting) updateArHud();
+  }
+}
+
+export function updateTriggerHoldProgress() {
+  if (!renderer.xr.isPresenting) return;
+  const now = performance.now();
+  let anyHoldingReset = false;
+
+  for (let i = 0; i < 2; i++) {
+    const st = triggerStates[i];
+    if (st.held && !st.holdFired) {
+      const elapsed = now - st.startTime;
+      if (elapsed >= HOLD_RESET_MS) {
+        st.holdFired = true;
+        state.hudHoldProgress = 0;
+        state.hudHoldLabel = '';
+        state.lastRenderedHudHoldStep = -1;
+        performTriggerReset();
+      } else if (elapsed > 140) {
+        anyHoldingReset = true;
+        state.hudHoldProgress = clamp01(elapsed / HOLD_RESET_MS);
+        state.hudHoldLabel = state.positionLocked
+          ? 'Position ist GESPERRT'
+          : 'Halten für Reset (1,2 m vor dir)...';
+        const step = Math.floor(state.hudHoldProgress * 20);
+        if (step !== state.lastRenderedHudHoldStep) {
+          state.lastRenderedHudHoldStep = step;
+          updateArHud();
+        }
+      }
+    }
+  }
+
+  if (!anyHoldingReset && state.hudHoldLabel.includes('Reset')) {
+    state.hudHoldProgress = 0;
+    state.hudHoldLabel = '';
+    state.lastRenderedHudHoldStep = -1;
+    updateArHud();
+  }
+}
+
+export function handleXRGamepads(dt) {
+  const session = renderer.xr.getSession();
+  if (!session) return;
+
+  let rightA = false, rightB = false, rightStickClick = false;
+  let leftStickClick = false, leftX = false, leftY = false;
+  let leftStickMoving = false;
+  let rightStickMoving = false;
+
+  for (const source of session.inputSources) {
+    const gp = source.gamepad;
+    if (!gp) continue;
+
+    const axX = gp.axes.length >= 4 ? gp.axes[2] : (gp.axes[0] || 0);
+    const axY = gp.axes.length >= 4 ? gp.axes[3] : (gp.axes[1] || 0);
+    const deadzone = 0.15;
+
+    if (source.handedness === 'left') {
+      if ((gp.buttons[3] && gp.buttons[3].pressed) || (gp.buttons[2] && gp.buttons[2].pressed)) {
+        leftStickClick = true;
+      }
+      const dominantAxis = Math.abs(axY) >= Math.abs(axX) ? -axY : axX;
+      if (!leftStickClick && Math.abs(dominantAxis) > deadzone) {
+        leftStickMoving = true;
+        if (!state.leftStickUndoSaved) {
+          pushUndoSnapshot('Kachelgröße geändert');
+          state.leftStickUndoSaved = true;
+        }
+        const primary = getPrimaryPart();
+        if (primary) setTileSizeMeters(primary.tileSizeMeters + dominantAxis * 0.45 * dt);
+      }
+      if (gp.buttons[4] && gp.buttons[4].pressed) leftX = true;
+      if (gp.buttons[5] && gp.buttons[5].pressed) leftY = true;
+    } else if (source.handedness === 'right') {
+      if (state.grabbedBy === null && !state.positionLocked) {
+        if (Math.abs(axX) > deadzone || (!state.plumbLockEnabled && Math.abs(axY) > deadzone)) {
+          rightStickMoving = true;
+          if (!state.rightStickUndoSaved) {
+            pushUndoSnapshot('Modell gedreht');
+            state.rightStickUndoSaved = true;
+          }
+        }
+        if (Math.abs(axX) > deadzone) modelGroup.rotateY(-axX * 1.8 * dt);
+        if (!state.plumbLockEnabled && Math.abs(axY) > deadzone) {
+          modelGroup.rotateX(axY * 1.8 * dt);
+        }
+      }
+      if ((gp.buttons[3] && gp.buttons[3].pressed) || (gp.buttons[2] && gp.buttons[2].pressed)) {
+        rightStickClick = true;
+      }
+      if (gp.buttons[4] && gp.buttons[4].pressed) rightA = true;
+      if (gp.buttons[5] && gp.buttons[5].pressed) rightB = true;
+    }
+  }
+
+  if (!leftStickMoving) state.leftStickUndoSaved = false;
+  if (!rightStickMoving) state.rightStickUndoSaved = false;
+
+  if (leftStickClick && !prevLeftStickClick) toggleArLegend();
+  if (rightStickClick && !prevRightStickClick) selectNextPart();
+  if (rightA && !prevRightA) rotateUVGrain(45);
+  if (rightB && !prevRightB) {
+    const primary = getPrimaryPart();
+    if (primary) {
+      const curIdx = finishKeys.indexOf(primary.finishKey);
+      const nextIndex = (curIdx + 1) % finishKeys.length;
+      applyFinish(finishKeys[nextIndex]);
+    }
+  }
+  if (leftX && !prevLeftX) setDimFrameVisible(!state.dimFrameVisible);
+
+  // Taste Y: kurz = nächstes Material | 0,6 s halten = Rückgängig (Undo)
+  const now = performance.now();
+  if (leftY && !prevLeftY) {
+    leftYHoldStartTime = now;
+    leftYHoldFired = false;
+  } else if (leftY && !leftYHoldFired) {
+    const elapsed = now - leftYHoldStartTime;
+    if (elapsed >= UNDO_HOLD_MS) {
+      leftYHoldFired = true;
+      state.hudHoldProgress = 0;
+      state.hudHoldLabel = '';
+      state.lastRenderedHudHoldStep = -1;
+      undoLastAction();
+    } else if (elapsed > 140) {
+      state.hudHoldProgress = clamp01(elapsed / UNDO_HOLD_MS);
+      state.hudHoldLabel = `Halten für Undo (${state.undoStack.length}/${MAX_UNDO_STEPS})...`;
+      const step = Math.floor(state.hudHoldProgress * 20);
+      if (step !== state.lastRenderedHudHoldStep) {
+        state.lastRenderedHudHoldStep = step;
+        updateArHud();
+      }
+    }
+  } else if (!leftY && prevLeftY) {
+    if (state.hudHoldLabel.includes('Undo')) {
+      state.hudHoldProgress = 0;
+      state.hudHoldLabel = '';
+      state.lastRenderedHudHoldStep = -1;
+      updateArHud();
+    }
+    if (!leftYHoldFired && state.stoneLibrary.length > 0) {
+      applyLibraryPreset(state.currentLibIndex + 1);
+    }
+    leftYHoldFired = false;
+  }
+
+  prevLeftStickClick = leftStickClick;
+  prevRightA = rightA;
+  prevRightB = rightB;
+  prevRightStickClick = rightStickClick;
+  prevLeftX = leftX;
+  prevLeftY = leftY;
+}
