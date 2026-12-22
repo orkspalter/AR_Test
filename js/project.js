@@ -27,7 +27,12 @@ import {
   applyLibraryPresetToParts
 } from './materials.js';
 import { setVrKeyColorHex, setPositionLocked } from './xr.js';
-import { snapshotInscriptions, restoreInscriptions } from './inscription.js';
+import {
+  snapshotInscriptions,
+  restoreInscriptions,
+  serializeInscriptionsForProject,
+  deserializeInscriptionsFromProject
+} from './inscription.js';
 
 export function showProjectNotice(message) {
   dom.projectNoticeText.textContent = message;
@@ -315,7 +320,8 @@ export function saveProjectFile() {
       uvRotationDeg: part.uvRotationDeg,
       finishKey: part.finishKey,
       wrapMode: part.wrapMode === THREE.MirroredRepeatWrapping ? 'mirror' : 'repeat'
-    }))
+    })),
+    inscriptions: serializeInscriptionsForProject()
   };
 
   const blob = new Blob([JSON.stringify(projectData, null, 2)], { type: 'application/json' });
@@ -517,6 +523,12 @@ export async function loadProjectFromFile(file) {
 
   if (data.settings && typeof data.settings.customerMode === 'boolean') {
     setCustomerMode(data.settings.customerMode);
+  }
+
+  try {
+    await deserializeInscriptionsFromProject(data.inscriptions);
+  } catch (err) {
+    warnings.push(`Inschriften konnten nicht vollständig geladen werden (${err.message}).`);
   }
 
   syncUIWithSelectedPart();
