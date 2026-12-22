@@ -27,6 +27,7 @@ import {
   applyLibraryPresetToParts
 } from './materials.js';
 import { setVrKeyColorHex, setPositionLocked } from './xr.js';
+import { snapshotInscriptions, restoreInscriptions } from './inscription.js';
 
 export function showProjectNotice(message) {
   dom.projectNoticeText.textContent = message;
@@ -97,7 +98,8 @@ function captureSnapshot(label) {
       uvRotationDeg: p.uvRotationDeg,
       finishKey: p.finishKey,
       wrapMode: p.wrapMode
-    }))
+    })),
+    inscriptions: snapshotInscriptions()
   };
 }
 
@@ -240,6 +242,9 @@ export async function undoLastAction() {
     else if (snap.selectedPartIndex >= 0 && snap.selectedPartIndex < state.modelParts.length) state.selectedPartIndex = snap.selectedPartIndex;
 
     syncSlopeUI();
+    if (Array.isArray(snap.inscriptions)) {
+      restoreInscriptions(snap.inscriptions);
+    }
     syncUIWithSelectedPart();
     dom.statusLine.textContent = `Rückgängig ausgeführt: ${snap.label}`;
   } catch (err) {
