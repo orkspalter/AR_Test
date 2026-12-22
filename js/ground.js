@@ -41,10 +41,13 @@ export const slopeGridMesh = new THREE.Mesh(
   })
 );
 slopeGridMesh.visible = false;
-scene.add(slopeGridMesh);
 
 export const slopeMarkersGroup = new THREE.Group();
-scene.add(slopeMarkersGroup);
+
+export function initGround() {
+  if (slopeGridMesh.parent !== scene) scene.add(slopeGridMesh);
+  if (slopeMarkersGroup.parent !== scene) scene.add(slopeMarkersGroup);
+}
 
 export function getGroundHeightAt(x, z) {
   if (!state.slopeActive || Math.abs(state.groundNormal.y) < 0.05) return 0;
