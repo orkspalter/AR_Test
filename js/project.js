@@ -16,7 +16,7 @@ import {
   resetSlope,
   syncSlopeUI
 } from './ground.js';
-import { updateArLegend } from './hud.js';
+import { syncArMenuButton, updateArHud } from './hud.js';
 import {
   getOrientedDimensionsCm,
   refreshDimensionReadout,
@@ -404,9 +404,8 @@ export async function loadProjectFromFile(file) {
     }
     if (typeof data.settings.arLegendVisible === 'boolean') {
       state.arLegendVisible = data.settings.arLegendVisible;
-      dom.legendBtn.classList.toggle('active', state.arLegendVisible);
-      dom.legendBtn.textContent = `AR-Legende: ${state.arLegendVisible ? 'AN' : 'AUS'}`;
-      updateArLegend();
+      syncArMenuButton();
+      updateArHud();
     }
   }
 
