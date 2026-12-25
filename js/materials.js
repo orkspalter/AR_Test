@@ -6,10 +6,14 @@ import { isClippingActiveNow, groundClipPlane } from './ground.js';
 import { syncUIWithSelectedPart } from './models.js';
 import { pushUndoSnapshot } from './project.js';
 
+const BASE_STONE_COLOR = 0x9e9b95;
+const TEXTURED_STONE_COLOR = 0xe5e5e5;
+export const TEXTURE_SLOTS = ['map', 'normalMap', 'roughnessMap'];
+
 export function createBaseStoneMaterial() {
   const clippingActive = isClippingActiveNow();
   return new THREE.MeshPhysicalMaterial({
-    color: 0x9e9b95,
+    color: BASE_STONE_COLOR,
     roughness: 0.18,
     metalness: 0.02,
     clearcoat: 0.45,
@@ -29,6 +33,34 @@ export function disposeTextureIfUnused(texToDispose) {
     p.material.roughnessMap === texToDispose
   );
   if (!stillInUse) texToDispose.dispose();
+}
+
+// Setzt eine Textur samt Quelle (File oder Pfad). Über die Quelle lädt Undo sie später neu.
+export function assignTexture(part, slot, tex, source) {
+  const oldTex = part.material[slot];
+  part.material[slot] = tex;
+  part.textureSources[slot] = tex ? source : null;
+  if (slot === 'map') part.material.color.setHex(tex ? TEXTURED_STONE_COLOR : BASE_STONE_COLOR);
+  part.material.needsUpdate = true;
+  if (oldTex !== tex) disposeTextureIfUnused(oldTex);
+}
+
+export function loadTextureFromSource(source, slot, wrapMode) {
+  const isFile = source instanceof Blob;
+  return loadImageAsTexture(isFile ? URL.createObjectURL(source) : source, slot === 'map', wrapMode, isFile);
+}
+
+export function resetPartMaterial(part) {
+  TEXTURE_SLOTS.forEach(slot => assignTexture(part, slot, null, null));
+  part.libraryIndex = -1;
+  part.libraryKey = '';
+  part.hasManualColor = false;
+  part.hasManualNormal = false;
+  part.hasManualRoughness = false;
+  part.baseLabel = 'Standard-Oberfläche';
+  part.normalLabel = '';
+  part.roughnessLabel = '';
+  updateMaterialLabel(part);
 }
 
 export function updateMaterialLabel(part) {
@@ -226,18 +258,12 @@ export async function applyManualColorFile(file) {
   try {
     const targets = getTargetParts();
     for (const part of targets) {
-      const objUrl = URL.createObjectURL(file);
-      const { tex, width, height } = await loadImageAsTexture(objUrl, true, part.wrapMode, true);
+      const { tex, width, height } = await loadTextureFromSource(file, 'map', part.wrapMode);
       if (myToken !== state.materialLoadToken) { tex.dispose(); return; }
-      const oldTex = part.material.map;
-      part.material.color.setHex(0xe5e5e5);
-      part.material.map = tex;
-      part.material.needsUpdate = true;
-      disposeTextureIfUnused(oldTex);
+      assignTexture(part, 'map', tex, file);
       part.libraryIndex = -1;
       part.libraryKey = '';
       part.hasManualColor = true;
-      part.manualColorFile = file;
       part.baseLabel = `${file.name} (${width}×${height})`;
       updateMaterialLabel(part);
     }
@@ -255,15 +281,10 @@ export async function applyManualNormalFile(file) {
   try {
     const targets = getTargetParts();
     for (const part of targets) {
-      const objUrl = URL.createObjectURL(file);
-      const { tex, width, height } = await loadImageAsTexture(objUrl, false, part.wrapMode, true);
+      const { tex, width, height } = await loadTextureFromSource(file, 'normalMap', part.wrapMode);
       if (myToken !== state.materialLoadToken) { tex.dispose(); return; }
-      const oldTex = part.material.normalMap;
-      part.material.normalMap = tex;
-      part.material.needsUpdate = true;
-      disposeTextureIfUnused(oldTex);
+      assignTexture(part, 'normalMap', tex, file);
       part.hasManualNormal = true;
-      part.manualNormalFile = file;
       part.normalLabel = `Normal (${width}×${height})`;
       updateMaterialLabel(part);
     }
@@ -281,15 +302,10 @@ export async function applyManualRoughnessFile(file) {
   try {
     const targets = getTargetParts();
     for (const part of targets) {
-      const objUrl = URL.createObjectURL(file);
-      const { tex, width, height } = await loadImageAsTexture(objUrl, false, part.wrapMode, true);
+      const { tex, width, height } = await loadTextureFromSource(file, 'roughnessMap', part.wrapMode);
       if (myToken !== state.materialLoadToken) { tex.dispose(); return; }
-      const oldTex = part.material.roughnessMap;
-      part.material.roughnessMap = tex;
-      part.material.needsUpdate = true;
-      disposeTextureIfUnused(oldTex);
+      assignTexture(part, 'roughnessMap', tex, file);
       part.hasManualRoughness = true;
-      part.manualRoughnessFile = file;
       part.roughnessLabel = `Roughness (${width}×${height})`;
       updateMaterialLabel(part);
     }
@@ -301,16 +317,15 @@ export async function applyManualRoughnessFile(file) {
 }
 
 export function clearRoughnessMap() {
+  const targets = getTargetParts().filter(part => part.material.roughnessMap);
+  if (targets.length === 0) {
+    dom.statusLine.textContent = 'Keine Roughness-Map vorhanden.';
+    return;
+  }
   pushUndoSnapshot('Roughness-Map entfernt');
-  dom.roughnessInput.value = '';
-  const targets = getTargetParts();
   targets.forEach(part => {
-    const oldTex = part.material.roughnessMap;
-    part.material.roughnessMap = null;
-    part.material.needsUpdate = true;
-    disposeTextureIfUnused(oldTex);
+    assignTexture(part, 'roughnessMap', null, null);
     part.hasManualRoughness = false;
-    part.manualRoughnessFile = null;
     part.roughnessLabel = '';
     updateMaterialLabel(part);
   });
@@ -371,57 +386,34 @@ export async function applyLibraryPresetToParts(index, targets, expectedToken = 
       return;
     }
 
-    for (const part of targets) {
+    targets.forEach((part, partIdx) => {
       if (wrap === 'mirror' || wrap === 'mirrored') part.wrapMode = THREE.MirroredRepeatWrapping;
       else if (wrap === 'repeat') part.wrapMode = THREE.RepeatWrapping;
 
+      // Eigene Textur-Instanz je Bauteil (Bilddaten bleiben geteilt), damit Wrapping unabhängig ist
+      const forPart = (tex) => {
+        if (!tex) return null;
+        const own = partIdx === 0 ? tex : tex.clone();
+        own.wrapS = part.wrapMode;
+        own.wrapT = part.wrapMode;
+        own.needsUpdate = true;
+        return own;
+      };
+
       if (newColor) {
-        newColor.wrapS = part.wrapMode;
-        newColor.wrapT = part.wrapMode;
-        newColor.needsUpdate = true;
-        const oldTex = part.material.map;
-        part.material.color.setHex(0xe5e5e5);
-        part.material.map = newColor;
-        disposeTextureIfUnused(oldTex);
+        assignTexture(part, 'map', forPart(newColor), colorPath);
         part.baseLabel = `${title} (${colorRes.width}×${colorRes.height})`;
       }
-      if (newNormal) {
-        newNormal.wrapS = part.wrapMode;
-        newNormal.wrapT = part.wrapMode;
-        newNormal.needsUpdate = true;
-        const oldNorm = part.material.normalMap;
-        part.material.normalMap = newNormal;
-        disposeTextureIfUnused(oldNorm);
-        part.normalLabel = `Normal (${normalRes.width}×${normalRes.height})`;
-      } else {
-        const oldNorm = part.material.normalMap;
-        part.material.normalMap = null;
-        disposeTextureIfUnused(oldNorm);
-        part.normalLabel = '';
-      }
-      if (newRough) {
-        newRough.wrapS = part.wrapMode;
-        newRough.wrapT = part.wrapMode;
-        newRough.needsUpdate = true;
-        const oldRough = part.material.roughnessMap;
-        part.material.roughnessMap = newRough;
-        disposeTextureIfUnused(oldRough);
-        part.roughnessLabel = `Roughness (${roughRes.width}×${roughRes.height})`;
-      } else {
-        const oldRough = part.material.roughnessMap;
-        part.material.roughnessMap = null;
-        disposeTextureIfUnused(oldRough);
-        part.roughnessLabel = '';
-      }
+      assignTexture(part, 'normalMap', forPart(newNormal), normalPath);
+      part.normalLabel = newNormal ? `Normal (${normalRes.width}×${normalRes.height})` : '';
+      assignTexture(part, 'roughnessMap', forPart(newRough), roughPath);
+      part.roughnessLabel = newRough ? `Roughness (${roughRes.width}×${roughRes.height})` : '';
 
       part.libraryIndex = libIdx;
       part.libraryKey = libKey;
       part.hasManualColor = false;
-      part.manualColorFile = null;
       part.hasManualNormal = false;
-      part.manualNormalFile = null;
       part.hasManualRoughness = false;
-      part.manualRoughnessFile = null;
       updateMaterialLabel(part);
 
       if (typeof tileCm === 'number' && tileCm > 0) {
@@ -432,7 +424,7 @@ export async function applyLibraryPresetToParts(index, targets, expectedToken = 
         applyFinishToParts(finish, [part]);
       }
       part.material.needsUpdate = true;
-    }
+    });
     newColor = null; newNormal = null; newRough = null;
   } catch (err) {
     if (newColor) disposeTextureIfUnused(newColor);
@@ -465,8 +457,17 @@ export async function loadStoneLibrary() {
   try {
     const res = await fetch('./steine.json', { cache: 'no-store' });
     if (!res.ok) throw new Error('Nicht gefunden');
-    const data = await res.json();
-    state.stoneLibrary = Array.isArray(data) ? data : (data.steine || []);
+    const text = (await res.text()).trim();
+    if (text) {
+      try {
+        const data = JSON.parse(text);
+        const list = Array.isArray(data) ? data : data?.steine;
+        state.stoneLibrary = Array.isArray(list) ? list.filter(item => item && typeof item === 'object') : [];
+      } catch (err) {
+        dom.libraryContent.textContent = `steine.json ist fehlerhaft: ${err.message}`;
+        return;
+      }
+    }
 
     if (state.stoneLibrary.length === 0) {
       dom.libraryContent.textContent = 'steine.json ist leer (manueller Upload aktiv)';

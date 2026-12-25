@@ -115,6 +115,7 @@ export const state = {
   groundClipEnabled: true,
   slopeCalibrationActive: false,
   slopePoints: [],
+  activeSlopePoints: [], // Messpunkte des übernommenen Gefälles (slopePoints = laufende Messung)
   slopeActive: false,
   groundNormal: new THREE.Vector3(0, 1, 0),
   groundAnchor: new THREE.Vector3(0, 0, 0),

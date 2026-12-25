@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { WORLD_Z_AXIS, clamp01 } from './config.js';
 import { state, dom } from './state.js';
-import { scene, shadowPlane, modelGroup } from './scene.js';
+import { scene, shadowPlane, modelGroup, getModelWorldPosition } from './scene.js';
 import { updateArHud, updateArLegend } from './hud.js';
 import { pushUndoSnapshot } from './project.js';
 import { syncInscriptionClipping } from './inscription.js';
@@ -124,8 +124,7 @@ export function rebuildSlopeMarkers() {
 }
 
 export function updateSlopeVisuals() {
-  const gx = modelGroup.position.x;
-  const gz = modelGroup.position.z;
+  const { x: gx, z: gz } = getModelWorldPosition();
   const gy = getGroundHeightAt(gx, gz);
 
   shadowPlane.position.set(gx, gy, gz).addScaledVector(state.groundNormal, 0.0015);
@@ -174,11 +173,20 @@ export function syncSlopeUI() {
   if (state.arLegendVisible) updateArLegend();
 }
 
+// Bricht eine laufende Messung ab; ein zuvor übernommenes Gefälle behält seine Messpunkte
+export function cancelSlopeCalibration() {
+  state.slopeCalibrationActive = false;
+  state.slopePoints = state.activeSlopePoints.map(p => p.clone());
+  rebuildSlopeMarkers();
+  syncSlopeUI();
+}
+
 export function resetSlope(saveUndo = true) {
   if (saveUndo) pushUndoSnapshot('Gefälle zurückgesetzt');
   state.slopeCalibrationActive = false;
   state.slopeActive = false;
   state.slopePoints = [];
+  state.activeSlopePoints = [];
   state.groundNormal.set(0, 1, 0);
   state.groundAnchor.set(0, 0, 0);
   state.slopeAngleDeg = 0;
@@ -226,10 +234,7 @@ export function recordSlopePoint(worldPos) {
   const angleRad = Math.acos(clamp01(n.y));
   const angleDeg = THREE.MathUtils.radToDeg(angleRad);
   if (angleDeg > 45) {
-    state.slopePoints = [];
-    clearSlopeMarkers();
-    state.slopeCalibrationActive = false;
-    syncSlopeUI();
+    cancelSlopeCalibration();
     dom.statusLine.textContent = `Steigung (${angleDeg.toFixed(0)}°) zu extrem – bitte nur flache Bodenpunkte erfassen.`;
     return;
   }
@@ -240,6 +245,7 @@ export function recordSlopePoint(worldPos) {
   state.slopeAngleDeg = angleDeg;
   state.slopeGradePct = Math.tan(angleRad) * 100;
   state.slopeActive = true;
+  state.activeSlopePoints = state.slopePoints.map(p => p.clone());
   state.slopeCalibrationActive = false;
 
   if (state.plumbLockEnabled) updateModelGroundPosition();
