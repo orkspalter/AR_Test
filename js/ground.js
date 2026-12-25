@@ -165,7 +165,7 @@ export function syncSlopeUI() {
   dom.slopeCalibBtn.classList.toggle('active', state.slopeCalibrationActive);
   dom.slopeCalibBtn.textContent = state.slopeCalibrationActive
     ? `Abbrechen (${state.slopePoints.length}/3)`
-    : '3-Punkt-Gefälle';
+    : 'Messen (3 Punkte)';
 
   if (state.slopeCalibrationActive) {
     dom.slopeInfo.textContent = `Messung läuft: Bodenpunkt ${state.slopePoints.length + 1}/3 mit Controller-Spitze + Trigger antippen`;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { LIGHTING_PRESETS, FINISH_PRESETS, MAX_UNDO_STEPS, round4, slugifyFilename } from './config.js';
 import { state, dom } from './state.js';
+import { refreshPages } from './pages.js';
 import { createZip, isZipFile, readZip } from './archive.js';
 import {
   modelGroup,
@@ -80,6 +81,7 @@ export function setCustomerMode(enabled) {
     onInscriptionUISyncCallback?.();
   }
   dom.ui.classList.toggle('customer-mode', state.customerMode);
+  refreshPages();
   updateCustomerHeader();
   refreshDimensionReadout();
 }
@@ -572,7 +574,7 @@ export async function loadProjectFromFile(file) {
     if (typeof data.settings.desktopSkyVisible === 'boolean') {
       state.desktopSkyVisible = data.settings.desktopSkyVisible;
       dom.desktopSkyBtn.classList.toggle('active', state.desktopSkyVisible);
-      dom.desktopSkyBtn.textContent = `Himmel (Desktop): ${state.desktopSkyVisible ? 'AN' : 'AUS'}`;
+      dom.desktopSkyBtn.textContent = `Himmel: ${state.desktopSkyVisible ? 'AN' : 'AUS'}`;
       applyDesktopBackground();
     }
     if (typeof data.settings.vrKeyHex === 'string') {

@@ -23,63 +23,41 @@ import {
 } from './variants.js';
 import { performTriggerReset, setPositionLocked, togglePlacementMode } from './xr.js';
 import { toggleArLegend, updateArHud } from './hud.js';
+import { getKeyHelp } from './keys.js';
 
 // ==========================================================================
 // 1. Tafel, Farben & Logo
 // ==========================================================================
-// brand = Füllung aktiver Knöpfe, accent = blaue Schrift und Rahmen
-const THEMES = {
-  light: {
-    brand: '#04378b',
-    accent: '#04378b',
-    hover: '#dbe6f8',
-    background: '#f3f5f8',
-    header: '#ffffff',
-    surface: '#ffffff',
-    onBrand: '#ffffff',
-    border: '#c3ccd9',
-    text: '#1c2430',
-    muted: '#5b6675',
-    disabled: '#a3acb8',
-    warning: '#b3261e',
-    progress: '#8fb4f0'
-  },
-  dark: {
-    brand: '#2861c4',
-    accent: '#a9c8ff',
-    hover: '#2b3a55',
-    background: '#141922',
-    header: '#1b222e',
-    surface: '#222b39',
-    onBrand: '#ffffff',
-    border: '#46536a',
-    text: '#eef2f8',
-    muted: '#a5b0c0',
-    disabled: '#667286',
-    warning: '#ff9a8f',
-    progress: '#2861c4'
-  }
-};
-const THEME_STORAGE_KEY = 'arMenuTheme';
+// Die Farben stehen in styles.css und gelten für PC- und Brillenmenü
+const COLOR_NAMES = [
+  'brand', 'accent', 'hover', 'background', 'header', 'surface', 'onBrand',
+  'border', 'text', 'muted', 'disabled', 'warning', 'progress'
+];
+const THEME_STORAGE_KEY = 'arMenuTheme'; // wird schon in index.html gelesen
+const root = document.documentElement;
 
-// Der Speicher kann im Browser gesperrt sein; dann gilt die Wahl nur bis zum Neuladen
-function loadTheme() {
-  try {
-    return localStorage.getItem(THEME_STORAGE_KEY) === 'dark' ? 'dark' : 'light';
-  } catch {
-    return 'light';
-  }
+function readPanelColors() {
+  const style = getComputedStyle(root);
+  return Object.fromEntries(COLOR_NAMES.map(name => [name, style.getPropertyValue(`--${name}`).trim()]));
 }
 
-let currentTheme = loadTheme();
-export let panelColors = THEMES[currentTheme];
+let currentTheme = root.dataset.theme === 'dark' ? 'dark' : 'light';
+export let panelColors = readPanelColors();
 
-function setTheme(key) {
+export function syncThemeButtons() {
+  document.querySelectorAll('.themeBtn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.themeKey === currentTheme);
+  });
+}
+
+export function setTheme(key) {
   currentTheme = key;
-  panelColors = THEMES[key];
+  root.dataset.theme = key;
+  panelColors = readPanelColors();
   try {
     localStorage.setItem(THEME_STORAGE_KEY, key);
-  } catch { /* siehe loadTheme */ }
+  } catch { /* Speicher gesperrt: Wahl gilt nur bis zum Neuladen */ }
+  syncThemeButtons();
   updateArHud();
 }
 
@@ -360,25 +338,8 @@ function drawLightPage() {
 }
 
 function drawKeysPage() {
-  const gripText = state.positionLocked
-    ? 'Gesperrt (Seite „Aufstellen“)'
-    : (state.plumbLockEnabled ? 'Modell auf dem Boden schieben, drehen' : 'Modell frei heben, drehen, neigen');
-  const columns = [
-    ['Linker Controller', [
-      ['Stick', 'Kachelgröße ändern'],
-      ['Stick drücken', 'Menü zeigen / nur Modell'],
-      ['Kreuz unten', 'Maßrahmen an / aus'],
-      ['Kreuz oben, seitlich', state.variants.length > 1 ? 'Nächste Variante' : 'Nächstes Material'],
-      ['… 0,6 s halten', 'Rückgängig']
-    ]],
-    ['Rechter Controller', [
-      ['Stick', 'Drehen, frei auch neigen'],
-      ['Stick drücken', 'Nächstes Bauteil'],
-      ['A', 'Maserung +45°'],
-      ['Y (auch X / B)', 'Nächste Bearbeitung'],
-      ['… 0,6 s halten', 'Lotrecht ↔ Frei im Raum']
-    ]]
-  ];
+  const help = getKeyHelp();
+  const columns = [['Linker Controller', help.left], ['Rechter Controller', help.right]];
   columns.forEach(([title, rows], column) => {
     const x = 40 + column * 575;
     drawText(title, x, 262, { font: 'bold 27px sans-serif', color: panelColors.accent });
@@ -389,14 +350,7 @@ function drawKeysPage() {
   });
 
   drawText('Beide Controller', 40, 562, { font: 'bold 27px sans-serif', color: panelColors.accent });
-  [
-    ['Grip halten', gripText],
-    ['Trigger auf Menüknopf', 'Knopf drücken, + / − gehalten läuft weiter'],
-    ['Trigger auf Bauteil', 'Bauteil auswählen (rechts, nur bei sichtbarem Menü)'],
-    ['Trigger 0,6 s / 2×', 'Modell 1,2 m vor dir absetzen'],
-    ['Menü verschieben', 'Freie Fläche anvisieren, Trigger oder Grip halten | Stick: Abstand'],
-    ['Gefälle messen', '3 Bodenpunkte mit dem Controller berühren, je Trigger drücken']
-  ].forEach(([key, text], i) => {
+  help.both.forEach(([key, text], i) => {
     drawText(key, 40, 612 + i * 44, { font: 'bold 21px sans-serif' });
     drawText(text, 330, 612 + i * 44, { font: '21px sans-serif', maxWidth: 830 });
   });

@@ -3,10 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="light dark">
   <title>Steam Frame STL/GLB AR/VR Viewer – Naturstein Werkstatt</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./styles.css?v=1">
+  <link rel="stylesheet" href="./styles.css?v=2">
+  <script>
+    // Vor dem ersten Zeichnen, damit der Dunkelmodus nicht hell aufblitzt (Umschalten: setTheme in js/menu.js)
+    try {
+      if (localStorage.getItem('arMenuTheme') === 'dark') document.documentElement.dataset.theme = 'dark';
+    } catch { /* Speicher gesperrt: heller Modus */ }
+  </script>
   <script type="importmap">
     {
       "imports": {
@@ -18,220 +24,260 @@
 </head>
 <body>
   <div id="ui" role="region" aria-label="Steuerung für den AR/VR-Viewer">
-    <!-- Kopfzeile im Kundenmodus -->
-    <div id="customerHeader" class="customer-only">
-      <div>
+    <!-- Kopfzeile (beide Modi) -->
+    <header class="panel-header">
+      <img class="logo logo-light" src="./assets/logo.png" alt="Steinmetz Schele" width="688" height="217">
+      <img class="logo logo-dark" src="./assets/logo-dark.png" alt="Steinmetz Schele" width="1376" height="434">
+      <div class="header-actions">
+        <button type="button" id="undoBtn" disabled title="Letzte Änderung rückgängig machen (Strg+Z oder Steuerkreuz oben 0,6 s halten)">Rückgängig (0/10)</button>
+        <button type="button" id="customerModeBtn" class="expert-only" title="Blendet technische Einstellungen für Kundengespräche aus (Taste K)">Kundenmodus</button>
+        <button type="button" id="exitCustomerBtn" class="customer-only" title="Zurück zur vollständigen Werkstattansicht (Taste K)">Werkstattmodus</button>
+      </div>
+    </header>
+
+    <!-- Reiter: Reihenfolge und Namen wie im Brillenmenü, dazu Projekt und Inschrift -->
+    <div class="tabs" id="pageTabs" role="tablist" aria-label="Menüseiten">
+      <button type="button" role="tab" id="tab-project" data-page="project" aria-controls="page-project" class="expert-only">Projekt</button>
+      <button type="button" role="tab" id="tab-stone" data-page="stone" aria-controls="page-stone">Stein</button>
+      <button type="button" role="tab" id="tab-variants" data-page="variants" aria-controls="page-variants">Varianten</button>
+      <button type="button" role="tab" id="tab-placement" data-page="placement" aria-controls="page-placement">Aufstellen</button>
+      <button type="button" role="tab" id="tab-light" data-page="light" aria-controls="page-light">Licht</button>
+      <button type="button" role="tab" id="tab-inscription" data-page="inscription" aria-controls="page-inscription" class="expert-only">Inschrift</button>
+      <button type="button" role="tab" id="tab-keys" data-page="keys" aria-controls="page-keys" class="expert-only">Tasten</button>
+    </div>
+
+    <div class="pages">
+      <div class="customer-only customer-title">
         <div id="customerProjectTitle">Naturstein Beratung</div>
         <div id="customerProjectNote"></div>
       </div>
-      <div class="btn-group">
-        <button type="button" id="exitCustomerBtn" class="modeBtn" title="Zurück zur vollständigen Werkstattansicht (Taste K)">Werkstattmodus</button>
+
+      <!-- Projekt (Werkstatt) -->
+      <section id="page-project" role="tabpanel" aria-labelledby="tab-project">
+        <div class="row">
+          <label class="label" for="projectNameInput">Projektname</label>
+          <input type="text" id="projectNameInput" maxlength="80" autocomplete="off" placeholder="z. B. Stele Muster 04">
+        </div>
+        <div class="row">
+          <label class="label" for="projectNoteInput">Kundennotiz</label>
+          <input type="text" id="projectNoteInput" maxlength="160" autocomplete="off" placeholder="Optional, im Kundenmodus sichtbar">
+        </div>
+        <div class="row" role="group" aria-labelledby="modelLabel">
+          <span class="label" id="modelLabel">3D-Modell</span>
+          <label class="fileBtn" title="STL, OBJ, GLB oder GLTF laden">
+            Modell wählen
+            <input type="file" id="modelInput" accept=".stl,.glb,.gltf,.obj,model/stl,model/gltf-binary,model/gltf+json,application/octet-stream">
+          </label>
+          <span id="modelFileNameLabel" class="note"></span>
+          <span class="note note-line">STL/OBJ: cm, Z oben · GLB: m, Y oben</span>
+        </div>
+        <div class="row" role="group" aria-labelledby="projectFileLabel">
+          <span class="label" id="projectFileLabel">Projektdatei</span>
+          <button type="button" id="saveProjectBtn">Speichern</button>
+          <label class="fileBtn" title="Projektdatei laden (.projekt.zip, ältere .projekt.json)">
+            Laden
+            <input type="file" id="loadProjectInput" accept=".zip,.json,application/zip,application/json">
+          </label>
+          <span class="note note-line">Enthält Modell, Texturen, Inschriften und alle Varianten.</span>
+        </div>
+        <p id="offlineInfo" class="note" role="status" hidden></p>
+      </section>
+
+      <!-- Stein (beide Modi) -->
+      <section id="page-stone" role="tabpanel" aria-labelledby="tab-stone" hidden>
+        <div class="row" role="group" aria-labelledby="partsLabel">
+          <span class="label" id="partsLabel">Bauteil</span>
+          <div id="partsButtons" class="controls"></div>
+        </div>
+        <div class="row" role="group" aria-labelledby="libraryLabel">
+          <span class="label" id="libraryLabel">Material</span>
+          <div id="libraryContent" class="controls note">Lade Materialien…</div>
+        </div>
+        <div class="row expert-only" role="group" aria-labelledby="textureLabel">
+          <span class="label" id="textureLabel">Eigene Texturen</span>
+          <label class="fileBtn" title="Color-Map als PNG oder WebP laden">
+            Farbe
+            <input type="file" id="texInput" accept=".png,.webp,image/png,image/webp">
+          </label>
+          <label class="fileBtn" title="Normal-Map (OpenGL) als PNG oder WebP laden">
+            Normal (GL)
+            <input type="file" id="normalInput" accept=".png,.webp,image/png,image/webp">
+          </label>
+          <label class="fileBtn" title="Roughness-Map als PNG oder WebP laden">
+            Roughness
+            <input type="file" id="roughnessInput" accept=".png,.webp,image/png,image/webp">
+          </label>
+          <button type="button" id="clearRoughnessBtn" class="btn-icon" aria-label="Roughness-Map entfernen" title="Roughness-Map entfernen">×</button>
+        </div>
+        <div class="row" role="group" aria-labelledby="finishLabel">
+          <span class="label" id="finishLabel">Bearbeitung</span>
+          <button type="button" class="finishBtn active" data-finish="polished">Poliert</button>
+          <button type="button" class="finishBtn" data-finish="honed">Satiniert</button>
+          <button type="button" class="finishBtn" data-finish="rough">Spaltrau</button>
+          <button type="button" class="finishBtn" data-finish="pbr">PBR 1:1</button>
+        </div>
+        <div class="row expert-only">
+          <label class="label" for="tileSizeSlider">Kachelgröße</label>
+          <input type="range" id="tileSizeSlider" min="0.10" max="2.00" step="0.01" value="0.65">
+          <span id="tileSizeVal" class="slider-val">65 cm</span>
+        </div>
+        <div class="row" role="group" aria-labelledby="grainLabel">
+          <span class="label" id="grainLabel">Maserung</span>
+          <button type="button" id="uvRotBtn">0°  –  um 45° drehen</button>
+        </div>
+        <div class="row expert-only" role="group" aria-labelledby="wrapLabel">
+          <span class="label" id="wrapLabel">Kachelung</span>
+          <button type="button" id="wrapRepeat" class="active">Nahtlos</button>
+          <button type="button" id="wrapMirror">Gespiegelt</button>
+        </div>
+      </section>
+
+      <!-- Varianten (beide Modi) -->
+      <section id="page-variants" role="tabpanel" aria-labelledby="tab-variants" hidden>
+        <div id="variantButtons"></div>
+        <p class="note expert-only">Stein und Bearbeitung ändern immer die markierte Variante. Schnell umschalten: Taste V.</p>
+      </section>
+
+      <!-- Aufstellen (beide Modi) -->
+      <section id="page-placement" role="tabpanel" aria-labelledby="tab-placement" hidden>
+        <div class="row" role="group" aria-labelledby="modeLabel">
+          <span class="label" id="modeLabel">Modus</span>
+          <button type="button" id="modePlumbBtn" class="active" title="Steht senkrecht auf dem Boden">Lotrecht</button>
+          <button type="button" id="modeFreeBtn" title="Mit Grip beliebig heben und neigen">Frei im Raum</button>
+        </div>
+        <div class="row" role="group" aria-labelledby="lockLabel">
+          <span class="label" id="lockLabel">Position</span>
+          <button type="button" id="posFreeBtn" class="active">Beweglich</button>
+          <button type="button" id="posLockedBtn" title="Sperrt Grip, Stick-Drehung und Trigger-Reset – Materialwechsel bleibt aktiv">Gesperrt</button>
+        </div>
+        <div class="row">
+          <label class="label" for="sinkDepthSlider">Einbautiefe</label>
+          <input type="range" id="sinkDepthSlider" min="0" max="60" step="0.5" value="0">
+          <span id="sinkDepthVal" class="slider-val">0,0 cm</span>
+          <button type="button" id="sinkResetBtn" class="btn-icon" title="Einbautiefe auf 0 cm zurücksetzen">0 cm</button>
+        </div>
+        <div class="row" role="group" aria-labelledby="slopeLabel">
+          <span class="label" id="slopeLabel">Gefälle</span>
+          <button type="button" id="slopeCalibBtn" title="Im AR/VR-Modus 3 Bodenpunkte mit Controller-Spitze + Trigger antippen">Messen (3 Punkte)</button>
+          <button type="button" id="slopeResetBtn" title="Boden wieder eben setzen">Zurücksetzen</button>
+          <span id="slopeInfo" class="note note-line">Boden: eben</span>
+        </div>
+        <div class="row" role="group" aria-labelledby="viewLabel">
+          <span class="label" id="viewLabel">Anzeige</span>
+          <button type="button" id="dimFrameBtn" class="active">Maßrahmen: AN</button>
+          <button type="button" id="groundClipBtn" class="active" title="Schneidet versenkte Teile sauber an der Bodenebene ab">Bodenschnitt: AN</button>
+          <button type="button" id="legendBtn" class="expert-only" title="Menü in der Brille beim Start zeigen">Brillenmenü: AUS</button>
+        </div>
+      </section>
+
+      <!-- Licht (beide Modi) -->
+      <section id="page-light" role="tabpanel" aria-labelledby="tab-light" hidden>
+        <div class="row" role="group" aria-labelledby="lightLabel">
+          <span class="label" id="lightLabel">Wetter</span>
+          <button type="button" class="lightBtn active" data-light="overcast">Bewölkt</button>
+          <button type="button" class="lightBtn" data-light="sunny">Sonne</button>
+          <button type="button" class="lightBtn" data-light="evening">Abendlicht</button>
+          <button type="button" class="lightBtn" data-light="shade">Schatten</button>
+        </div>
+        <div class="row">
+          <label class="label" for="sunAzimuthSlider">Sonnenrichtung</label>
+          <input type="range" id="sunAzimuthSlider" min="0" max="359" step="1" value="35">
+          <span id="sunAzimuthVal" class="slider-val">35°</span>
+        </div>
+        <div class="row expert-only" role="group" aria-labelledby="hdrLabel">
+          <span class="label" id="hdrLabel">Eigene Umgebung</span>
+          <label class="fileBtn" title="Außen-HDRI (.hdr) laden">
+            HDRI wählen
+            <input type="file" id="hdrInput" accept=".hdr,image/vnd.radiance,application/octet-stream">
+          </label>
+          <span id="hdrStatus" class="note"></span>
+        </div>
+        <div class="row" role="group" aria-labelledby="themeLabel">
+          <span class="label" id="themeLabel">Menüfarbe</span>
+          <button type="button" class="themeBtn" data-theme-key="light" title="Gilt für PC und Brille">Hell</button>
+          <button type="button" class="themeBtn" data-theme-key="dark" title="Gilt für PC und Brille">Dunkel</button>
+        </div>
+        <div class="row expert-only" role="group" aria-labelledby="bgLabel">
+          <span class="label" id="bgLabel">VR-Hintergrund</span>
+          <button type="button" id="bgGreen" class="active">Grün</button>
+          <button type="button" id="bgBlack">Schwarz</button>
+        </div>
+        <div class="row expert-only" role="group" aria-labelledby="skyLabel">
+          <span class="label" id="skyLabel">PC-Vorschau</span>
+          <button type="button" id="desktopSkyBtn" title="Zeigt den Himmel nur in der PC-Vorschau (AR bleibt transparent)">Himmel: AUS</button>
+        </div>
+      </section>
+
+      <!-- Inschriften & Ornamente (Werkstatt) -->
+      <section id="page-inscription" role="tabpanel" aria-labelledby="tab-inscription" hidden>
+        <div class="row">
+          <label class="label" for="inscriptionTextInput">Text</label>
+          <textarea id="inscriptionTextInput" rows="2" maxlength="400" autocomplete="off" placeholder="z. B. In liebevoller Erinnerung&#10;1948 – 2026"></textarea>
+        </div>
+        <div class="row" role="group" aria-labelledby="ornamentLabel">
+          <span class="label" id="ornamentLabel">Bild / Ornament</span>
+          <label class="fileBtn" title="PNG- oder WebP-Datei mit Transparenz laden (kein SVG)">
+            PNG / WebP wählen
+            <input type="file" id="inscriptionImgInput" accept=".png,.webp,image/png,image/webp">
+          </label>
+          <button type="button" id="inscriptionClearImgBtn" class="btn-icon" aria-label="Ausgewähltes Ornament verwerfen und zu Text wechseln" title="Bild verwerfen (zurück zu Text)" disabled>×</button>
+          <span id="inscriptionImgLabel" class="note">Aktiv: Text</span>
+        </div>
+        <div class="row" role="group" aria-labelledby="styleLabel">
+          <span class="label" id="styleLabel">Stil &amp; Schrift</span>
+          <select id="inscriptionStyleSelect" aria-label="Inschriften-Stil">
+            <option value="gold" selected>Blattgold</option>
+            <option value="bronze">Bronze</option>
+            <option value="silver">Silber</option>
+            <option value="white">Weiß</option>
+            <option value="dark">Dunkel</option>
+            <option value="original">Original (nur Bild)</option>
+          </select>
+          <select id="inscriptionFontSelect" aria-label="Schriftart">
+            <option value="Georgia, serif" selected>Serif (Georgia)</option>
+            <option value='"Times New Roman", serif'>Klassisch (Times)</option>
+            <option value="Arial, sans-serif">Sans (Arial)</option>
+            <option value="Verdana, sans-serif">Breit (Verdana)</option>
+          </select>
+          <button type="button" id="inscriptionEngravedBtn" class="active" aria-pressed="true" title="Subtiler V-Schnitt-Schatten auf der Text-Canvas">V-Schnitt: AN</button>
+        </div>
+        <div class="row">
+          <label class="label" for="inscriptionWidthSlider">Breite</label>
+          <input type="range" id="inscriptionWidthSlider" min="4" max="160" step="1" value="32">
+          <span id="inscriptionWidthVal" class="slider-val">32 cm</span>
+        </div>
+        <div class="row">
+          <label class="label" for="inscriptionHeightSlider">Höhe</label>
+          <input type="range" id="inscriptionHeightSlider" min="4" max="120" step="1" value="18">
+          <span id="inscriptionHeightVal" class="slider-val">18 cm</span>
+        </div>
+        <div class="row">
+          <label class="label" for="inscriptionRollSlider">Drehung</label>
+          <input type="range" id="inscriptionRollSlider" min="0" max="359" step="1" value="0">
+          <span id="inscriptionRollVal" class="slider-val">0°</span>
+        </div>
+        <div class="row" role="group" aria-labelledby="placeLabel">
+          <span class="label" id="placeLabel">Platzierung</span>
+          <button type="button" id="inscriptionPlaceBtn" aria-pressed="false" title="Aktiviert den Klick-Modus – anschließend gewünschte Fläche am Stein anklicken">Auf Stein platzieren</button>
+          <button type="button" id="inscriptionRemoveLastBtn" disabled title="Zuletzt platzierte Inschrift entfernen">Letzte löschen</button>
+          <button type="button" id="inscriptionClearAllBtn" disabled title="Alle Inschriften vom Modell entfernen">Alle löschen</button>
+        </div>
+      </section>
+
+      <!-- Tasten (Werkstatt): Inhalt aus js/keys.js, gemeinsam mit dem Brillenmenü -->
+      <section id="page-keys" role="tabpanel" aria-labelledby="tab-keys" hidden></section>
+    </div>
+
+    <!-- Status (auf jeder Seite sichtbar) -->
+    <footer class="panel-footer">
+      <div id="projectNotice" role="status" aria-live="polite">
+        <span id="projectNoticeText"></span>
+        <button type="button" id="closeNoticeBtn" class="btn-icon" aria-label="Hinweis schließen" title="Hinweis schließen">×</button>
       </div>
-    </div>
-
-    <!-- Werkstatt-Kopfzeile: Modus & Projektdatei -->
-    <div class="row row-top expert-only">
-      <div class="btn-group btn-group-wide">
-        <button type="button" id="customerModeBtn" class="modeBtn" title="Blendet technische Einstellungen für Kundengespräche aus (Taste K)">Kundenmodus</button>
-        <button type="button" id="saveProjectBtn" class="projBtn">Projekt speichern</button>
-        <label class="fileBtn" for="loadProjectInput" title="Projektdatei laden (.projekt.zip, ältere .projekt.json)">
-          Projekt laden
-          <input type="file" id="loadProjectInput" accept=".zip,.json,application/zip,application/json">
-        </label>
-      </div>
-    </div>
-
-    <!-- Ergonomie-Schnellleiste (beide Modi) -->
-    <div class="row row-compact">
-      <button type="button" id="undoBtn" class="undoBtn" disabled title="Letzte Änderung rückgängig machen (Strg+Z oder Steuerkreuz oben 0,6 s halten)">Rückgängig (0/10)</button>
-      <button type="button" id="posLockBtn" class="lockBtn" title="Sperrt Grip, Stick-Drehung und Trigger-Reset – Materialwechsel bleibt aktiv">Position: FREI</button>
-      <span class="badge expert-only">STL/OBJ: cm, Z oben · GLB: m, Y oben</span>
-      <span id="offlineInfo" class="badge expert-only" role="status" hidden></span>
-    </div>
-
-    <div class="row expert-only">
-      <label class="label" for="projectNameInput">Projekt / Notiz:</label>
-      <input type="text" id="projectNameInput" maxlength="80" autocomplete="off" placeholder="z. B. Stele Muster 04">
-      <input type="text" id="projectNoteInput" class="note-input" maxlength="160" autocomplete="off" aria-label="Optionale Kundennotiz" placeholder="Optionale Kundennotiz">
-    </div>
-
-    <!-- 3D-Modell Upload (Werkstatt) -->
-    <div class="row section-divider expert-only">
-      <label class="label" for="modelInput"><strong>1. 3D-Modell:</strong></label>
-      <input type="file" id="modelInput" accept=".stl,.glb,.gltf,.obj,model/stl,model/gltf-binary,model/gltf+json,application/octet-stream">
-      <span id="modelFileNameLabel" class="muted-note"></span>
-    </div>
-
-    <!-- Bauteile (beide Modi) -->
-    <div class="row" id="partsRow" role="group" aria-labelledby="partsLabel">
-      <span class="label" id="partsLabel"><strong>Bauteil wählen:</strong></span>
-      <div id="partsButtons" class="btn-group"></div>
-    </div>
-
-    <!-- Varianten (beide Modi) -->
-    <div class="row" role="group" aria-labelledby="variantsLabel">
-      <span class="label" id="variantsLabel"><strong>Varianten:</strong></span>
-      <div id="variantButtons" class="btn-group"></div>
-    </div>
-
-    <!-- Materialbibliothek (beide Modi) -->
-    <div class="row" id="libraryRow">
-      <span class="label"><strong>Materialien:</strong></span>
-      <span id="libraryContent" class="muted-note">Lade Materialien…</span>
-    </div>
-
-    <!-- Manuelle Textur-Uploads (Werkstatt) -->
-    <div class="row expert-only">
-      <label class="label" for="texInput"><strong>2. Color-Map (PNG/WebP):</strong></label>
-      <input type="file" id="texInput" accept=".png,.webp,image/png,image/webp">
-    </div>
-
-    <div class="row expert-only">
-      <label class="label" for="normalInput"><strong>3. NormalGL-Map (PNG/WebP):</strong></label>
-      <input type="file" id="normalInput" accept=".png,.webp,image/png,image/webp">
-    </div>
-
-    <div class="row expert-only">
-      <label class="label" for="roughnessInput"><strong>4. Roughness-Map (PNG/WebP):</strong></label>
-      <input type="file" id="roughnessInput" accept=".png,.webp,image/png,image/webp">
-      <button type="button" id="clearRoughnessBtn" aria-label="Roughness-Map entfernen" title="Roughness-Map entfernen">×</button>
-    </div>
-
-    <!-- Kachelgröße (Werkstatt) -->
-    <div class="row expert-only">
-      <label class="label" for="tileSizeSlider">Kachelgröße (1:1):</label>
-      <input type="range" id="tileSizeSlider" min="0.10" max="2.00" step="0.01" value="0.65">
-      <span id="tileSizeVal" class="slider-val">65 cm (0,65 m)</span>
-    </div>
-
-    <!-- Bearbeitung & Maserung (beide Modi) -->
-    <div class="row" role="group" aria-labelledby="finishLabel">
-      <span class="label" id="finishLabel">Bearbeitung &amp; Maserung:</span>
-      <button type="button" class="finishBtn active" data-finish="polished">Poliert</button>
-      <button type="button" class="finishBtn" data-finish="honed">Satiniert</button>
-      <button type="button" class="finishBtn" data-finish="rough">Spaltrau</button>
-      <button type="button" class="finishBtn" data-finish="pbr">PBR 1:1</button>
-      <button type="button" id="uvRotBtn" class="btn-spaced">Maserung: 0° (+45°)</button>
-    </div>
-
-    <!-- Außen- & Umgebungslicht (beide Modi) -->
-    <div class="row section-divider" role="group" aria-labelledby="lightLabel">
-      <span class="label" id="lightLabel"><strong>Außenlicht / Umgebung:</strong></span>
-      <button type="button" class="lightBtn active" data-light="overcast">Bewölkt</button>
-      <button type="button" class="lightBtn" data-light="sunny">Sonne</button>
-      <button type="button" class="lightBtn" data-light="evening">Abendlicht</button>
-      <button type="button" class="lightBtn" data-light="shade">Schatten</button>
-    </div>
-
-    <div class="row">
-      <label class="label" for="sunAzimuthSlider">Sonnenrichtung:</label>
-      <input type="range" id="sunAzimuthSlider" min="0" max="359" step="1" value="35">
-      <span id="sunAzimuthVal" class="slider-val slider-val-sm">35°</span>
-      <button type="button" id="desktopSkyBtn" class="expert-only" title="Zeigt den Himmel nur in der Desktop-Vorschau (AR bleibt transparent)">Himmel (Desktop): AUS</button>
-    </div>
-
-    <div class="row expert-only">
-      <label class="label" for="hdrInput">Eigenes Außen-HDRI (.hdr):</label>
-      <input type="file" id="hdrInput" accept=".hdr,image/vnd.radiance,application/octet-stream">
-      <span id="hdrStatus" class="status-ok"></span>
-    </div>
-
-    <!-- Aufstellung, 3-Punkt-Gefälle & Einbautiefe (beide Modi) -->
-    <div class="row section-divider">
-      <label class="label" for="sinkDepthSlider"><strong>Einbautiefe / Absenken:</strong></label>
-      <input type="range" id="sinkDepthSlider" min="0" max="60" step="0.5" value="0">
-      <span id="sinkDepthVal" class="slider-val slider-val-md">0,0 cm</span>
-      <button type="button" id="sinkResetBtn" title="Einbautiefe auf 0 cm zurücksetzen">0 cm</button>
-    </div>
-
-    <div class="row" role="group" aria-labelledby="slopeLabel">
-      <span class="label" id="slopeLabel">3-Punkt-Gefälle (Hang):</span>
-      <button type="button" id="slopeCalibBtn" class="slopeBtn" title="Im AR/VR-Modus 3 Bodenpunkte mit Controller-Spitze + Trigger antippen">3-Punkt-Gefälle</button>
-      <button type="button" id="slopeResetBtn" title="Boden wieder eben setzen">Gefälle Reset</button>
-      <button type="button" id="groundClipBtn" class="active" title="Schneidet versenkte Teile sauber an der Bodenebene ab">Bodenschnitt: AN</button>
-      <span id="slopeInfo">Boden: eben</span>
-    </div>
-
-    <!-- Inschriften & Ornamente (Werkstatt) -->
-    <div class="row section-divider expert-only" role="group" aria-labelledby="inscriptionLabel">
-      <span class="label" id="inscriptionLabel"><strong>Inschrift / Ornament:</strong></span>
-      <textarea id="inscriptionTextInput" class="inscription-textarea" rows="2" maxlength="400" autocomplete="off" aria-label="Inschriftentext" placeholder="z. B. In liebevoller Erinnerung&#10;1948 – 2026"></textarea>
-    </div>
-
-    <div class="row expert-only">
-      <label class="label" for="inscriptionStyleSelect">Stil &amp; Schrift:</label>
-      <select id="inscriptionStyleSelect" aria-label="Inschriften-Stil">
-        <option value="gold" selected>Blattgold</option>
-        <option value="bronze">Bronze</option>
-        <option value="silver">Silber</option>
-        <option value="white">Weiß</option>
-        <option value="dark">Dunkel</option>
-        <option value="original">Original (nur Bild)</option>
-      </select>
-      <select id="inscriptionFontSelect" aria-label="Schriftart">
-        <option value="Georgia, serif" selected>Serif (Georgia)</option>
-        <option value='"Times New Roman", serif'>Klassisch (Times)</option>
-        <option value="Arial, sans-serif">Sans (Arial)</option>
-        <option value="Verdana, sans-serif">Breit (Verdana)</option>
-      </select>
-      <button type="button" id="inscriptionEngravedBtn" class="active" aria-pressed="true" title="Subtiler V-Schnitt-Schatten auf der Text-Canvas">V-Schnitt: AN</button>
-    </div>
-
-    <div class="row expert-only">
-      <label class="label" for="inscriptionImgInput">Bild / Ornament (PNG/WebP):</label>
-      <label class="fileBtn" for="inscriptionImgInput" title="PNG- oder WebP-Datei mit Transparenz laden (kein SVG)">
-        PNG / WebP wählen
-        <input type="file" id="inscriptionImgInput" accept=".png,.webp,image/png,image/webp">
-      </label>
-      <button type="button" id="inscriptionClearImgBtn" class="btn-icon" aria-label="Ausgewähltes Ornament verwerfen und zu Text wechseln" title="Bild verwerfen (zurück zu Text)" disabled>×</button>
-      <span id="inscriptionImgLabel" class="muted-note">Aktiv: Text</span>
-    </div>
-
-    <div class="row expert-only">
-      <label class="label" for="inscriptionWidthSlider">Größe &amp; Drehung:</label>
-      <input type="range" id="inscriptionWidthSlider" class="slider-compact" min="4" max="160" step="1" value="32" aria-label="Breite in Zentimetern">
-      <span id="inscriptionWidthVal" class="slider-val slider-val-sm">32 cm</span>
-      <input type="range" id="inscriptionHeightSlider" class="slider-compact" min="4" max="120" step="1" value="18" aria-label="Höhe in Zentimetern">
-      <span id="inscriptionHeightVal" class="slider-val slider-val-sm">18 cm</span>
-      <input type="range" id="inscriptionRollSlider" class="slider-compact" min="0" max="359" step="1" value="0" aria-label="Drehung in Grad">
-      <span id="inscriptionRollVal" class="slider-val slider-val-sm">0°</span>
-    </div>
-
-    <div class="row expert-only">
-      <span class="label">Platzierung:</span>
-      <div class="btn-group">
-        <button type="button" id="inscriptionPlaceBtn" class="slopeBtn" aria-pressed="false" title="Aktiviert den Klick-Modus – anschließend gewünschte Fläche am Stein anklicken">Auf Stein platzieren</button>
-        <button type="button" id="inscriptionRemoveLastBtn" disabled title="Zuletzt platzierte Inschrift entfernen">Letzte löschen</button>
-        <button type="button" id="inscriptionClearAllBtn" disabled title="Alle Inschriften vom Modell entfernen">Alle löschen</button>
-      </div>
-    </div>
-
-    <!-- Kachelung & Hilfen -->
-    <div class="row section-divider" role="group" aria-labelledby="helpersLabel">
-      <span class="label" id="helpersLabel">Hilfen:</span>
-      <button type="button" id="wrapRepeat" class="active expert-only">Nahtlos</button>
-      <button type="button" id="wrapMirror" class="expert-only">Gespiegelt</button>
-      <button type="button" id="plumbLockBtn" class="active" title="Lotrecht: steht senkrecht auf dem Boden. Frei im Raum: mit Grip beliebig heben und neigen.">Modus: Lotrecht</button>
-      <button type="button" id="dimFrameBtn" class="active">Maßrahmen: AN</button>
-      <button type="button" id="legendBtn">AR-Menü: AUS</button>
-    </div>
-
-    <!-- VR-Hintergrund (Werkstatt) -->
-    <div class="row expert-only" role="group" aria-labelledby="bgLabel">
-      <span class="label" id="bgLabel">VR-Hintergrund:</span>
-      <button type="button" id="bgGreen" class="active">Grün (#00FF00)</button>
-      <button type="button" id="bgBlack">Schwarz (#000000)</button>
-    </div>
-
-    <div id="projectNotice" role="status" aria-live="polite">
-      <span id="projectNoticeText"></span>
-      <button type="button" id="closeNoticeBtn" class="btn-icon" aria-label="Hinweis schließen" title="Hinweis schließen">×</button>
-    </div>
-
-    <div id="statusLine" role="status" aria-live="polite" aria-atomic="true">Bereit – Modell laden &amp; Material pro Bauteil zuweisen</div>
-    <div id="dims">Maße (B×H×T): –</div>
-    <div id="help" class="expert-only">AR/VR: <strong>Trigger</strong> kurz = Laser-Teilwahl (bzw. Bodenpunkt) | <strong>Trigger 0,6 s / 2×</strong> = Reset | <strong>Grip halten</strong> = Verschieben (lotrecht oder frei im Raum) | <strong>L-Stick</strong> = Kachel | <strong>L-Stick-Klick</strong> = AR-Menü &amp; Hilfslinien ein/aus | <strong>Trigger auf Menüknopf</strong> = Knopf drücken | <strong>Freie Menüfläche + Grip / Trigger halten</strong> = Menü verschieben | <strong>R-Stick</strong> = Drehen | <strong>R-Stick-Klick</strong> = Teil | <strong>A</strong> = Maserung | <strong>Y</strong> (auch X / B) kurz = Politur, 0,6 s = Lotrecht / Frei im Raum | <strong>Steuerkreuz unten</strong> = Rahmen | <strong>Steuerkreuz oben / seitlich</strong> kurz = Nächste Variante (bei nur einer: Material), 0,6 s = Undo | <strong>Strg+Z</strong> = Undo | <strong>K</strong> = Kundenmodus | <strong>V</strong> = Nächste Variante</div>
-    <div id="errBox" role="alert"></div>
+      <div id="statusLine" role="status" aria-live="polite" aria-atomic="true">Bereit – Modell laden &amp; Material pro Bauteil zuweisen</div>
+      <div id="dims">Maße (B×H×T): –</div>
+      <div id="errBox" role="alert"></div>
+    </footer>
   </div>
 
   <button type="button" id="xrButton" disabled>Prüfe WebXR...</button>
@@ -280,6 +326,6 @@
     }, 10000);
   </script>
 
-  <script type="module" src="./js/main.js?v=1"></script>
+  <script type="module" src="./js/main.js?v=2"></script>
 </body>
 </html>
