@@ -34,6 +34,12 @@ import {
   deserializeInscriptionsFromProject
 } from './inscription.js';
 
+let onInscriptionUISyncCallback = null;
+
+export function setOnInscriptionUISyncCallback(fn) {
+  onInscriptionUISyncCallback = typeof fn === 'function' ? fn : null;
+}
+
 export function showProjectNotice(message) {
   dom.projectNoticeText.textContent = message;
   dom.projectNotice.classList.add('visible');
@@ -54,6 +60,11 @@ export function updateCustomerHeader() {
 
 export function setCustomerMode(enabled) {
   state.customerMode = Boolean(enabled);
+  // BUG-07: Platzierungsmodus beim Wechsel in den Kundenmodus (auch über Projektdatei) beenden
+  if (state.customerMode && state.inscriptionPlaceMode) {
+    state.inscriptionPlaceMode = false;
+    onInscriptionUISyncCallback?.();
+  }
   dom.ui.classList.toggle('customer-mode', state.customerMode);
   updateCustomerHeader();
   refreshDimensionReadout();
@@ -227,6 +238,8 @@ export async function undoLastAction() {
         }
       }
 
+      if (myToken !== state.materialLoadToken) break;
+
       part.wrapMode = sp.wrapMode;
       [part.material.map, part.material.normalMap, part.material.roughnessMap].forEach(tex => {
         if (tex) {
@@ -243,6 +256,8 @@ export async function undoLastAction() {
       }
     }
 
+    if (myToken !== state.materialLoadToken) return;
+
     if (snap.selectedPartIndex === -1 && state.modelParts.length > 1) state.selectedPartIndex = -1;
     else if (snap.selectedPartIndex >= 0 && snap.selectedPartIndex < state.modelParts.length) state.selectedPartIndex = snap.selectedPartIndex;
 
@@ -257,6 +272,7 @@ export async function undoLastAction() {
   } finally {
     state.undoInProgress = false;
     updateUndoButton();
+    onInscriptionUISyncCallback?.();
   }
 }
 
@@ -453,6 +469,8 @@ export async function loadProjectFromFile(file) {
   const myToken = ++state.materialLoadToken;
 
   for (const savedPart of data.parts) {
+    if (myToken !== state.materialLoadToken) return;
+
     let targetIdx = state.modelParts.findIndex((p, idx) => !usedPartIndices.has(idx) && p.name === savedPart.name);
     if (targetIdx < 0 && typeof savedPart.index === 'number' && savedPart.index >= 0 && savedPart.index < state.modelParts.length && !usedPartIndices.has(savedPart.index)) {
       targetIdx = savedPart.index;
@@ -473,8 +491,10 @@ export async function loadProjectFromFile(file) {
         try {
           await applyLibraryPresetToParts(libIdx, [targetPart], myToken);
         } catch (err) {
+          if (myToken !== state.materialLoadToken) return;
           warnings.push(`Bibliotheks-Material für „${targetPart.name}“ konnte nicht geladen werden (${err.message}).`);
         }
+        if (myToken !== state.materialLoadToken) return;
       } else {
         warnings.push(`Material „${savedPart.baseLabel || savedPart.libraryKey}“ für „${targetPart.name}“ fehlt in der aktuellen steine.json.`);
       }
@@ -510,6 +530,8 @@ export async function loadProjectFromFile(file) {
     }
   }
 
+  if (myToken !== state.materialLoadToken) return;
+
   if (unmatchedParts > 0) {
     warnings.push(`${unmatchedParts} gespeicherte Bauteil-Einstellung(en) passten nicht zur Bauteilanzahl des geladenen Modells.`);
   }
@@ -530,6 +552,8 @@ export async function loadProjectFromFile(file) {
   } catch (err) {
     warnings.push(`Inschriften konnten nicht vollständig geladen werden (${err.message}).`);
   }
+
+  if (myToken !== state.materialLoadToken) return;
 
   syncUIWithSelectedPart();
 
