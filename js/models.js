@@ -248,7 +248,7 @@ export function setPlumbLock(enabled) {
   const wasPlumbLocked = state.plumbLockEnabled;
   state.plumbLockEnabled = Boolean(enabled);
   dom.plumbLockBtn.classList.toggle('active', state.plumbLockEnabled);
-  dom.plumbLockBtn.textContent = `Lotrecht: ${state.plumbLockEnabled ? 'AN' : 'AUS'}`;
+  dom.plumbLockBtn.textContent = `Modus: ${state.plumbLockEnabled ? 'Lotrecht' : 'Frei im Raum'}`;
   if (state.plumbLockEnabled) {
     // BUG-10: Modell sauber vom XR-Controller lösen, falls es während aktivem Grip umgestellt wird
     if ((!wasPlumbLocked && state.grabbedBy !== null) || (modelGroup.parent && modelGroup.parent !== scene)) {

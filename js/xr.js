@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {
   HOLD_RESET_MS,
   DBLCLICK_WINDOW_MS,
-  UNDO_HOLD_MS,
+  BUTTON_HOLD_MS,
   MAX_UNDO_STEPS,
   finishKeys,
   clamp01,
@@ -46,7 +46,8 @@ import {
   flashSelectedParts,
   syncUIWithSelectedPart,
   selectNextPart,
-  setDimFrameVisible
+  setDimFrameVisible,
+  setPlumbLock
 } from './models.js';
 import { setTileSizeMeters, rotateUVGrain, applyFinish, applyLibraryPreset } from './materials.js';
 import { pushUndoSnapshot, undoLastAction } from './project.js';
@@ -72,14 +73,19 @@ const PANEL_MIN_DISTANCE_M = 0.6;
 const PANEL_MAX_DISTANCE_M = 5;
 let panelGrab = null;
 
-let prevRightA = false;
+const RESET_HOLD_LABEL = 'Halten für Reset (1,2 m vor dir)...';
+const LOCKED_HOLD_LABEL = 'Position ist GESPERRT';
+
+// Tasten mit Doppelbelegung: kurz drücken / 0,6 s halten
+const holdButtons = {
+  leftY: { pressed: false, startTime: 0, fired: false, label: '' },
+  rightA: { pressed: false, startTime: 0, fired: false, label: '' }
+};
+
 let prevRightB = false;
 let prevRightStickClick = false;
 let prevLeftStickClick = false;
 let prevLeftX = false;
-let prevLeftY = false;
-let leftYHoldStartTime = 0;
-let leftYHoldFired = false;
 
 export function setVrKeyColorHex(hex) {
   state.vrKeyColor = new THREE.Color(hex);
@@ -103,6 +109,39 @@ export function setPositionLocked(locked) {
   dom.statusLine.textContent = state.positionLocked
     ? 'Position gesperrt – Material & Bearbeitung bleiben änderbar.'
     : 'Position wieder freigegeben.';
+}
+
+// Wechselt zwischen „Lotrecht“ (steht senkrecht auf dem Boden) und „Frei im Raum“ (beliebige Höhe und Neigung).
+// Wird das Modell gerade gehalten, läuft das Greifen im neuen Modus weiter.
+export function togglePlacementMode() {
+  if (state.positionLocked) {
+    dom.statusLine.textContent = 'Position ist GESPERRT – Moduswechsel blockiert.';
+    updateArHud();
+    return;
+  }
+  const grabbedBy = state.grabbedBy;
+  pushUndoSnapshot('Modus Lotrecht / Frei im Raum gewechselt');
+  releaseModelGrab();
+  setPlumbLock(!state.plumbLockEnabled);
+  if (grabbedBy !== null) startModelGrab(grabbedBy);
+  dom.statusLine.textContent = state.plumbLockEnabled
+    ? 'Modus Lotrecht: Modell steht senkrecht auf dem Boden.'
+    : 'Modus Frei im Raum: Modell mit Grip beliebig heben und neigen.';
+}
+
+function startModelGrab(i) {
+  const grip = grips[i];
+  state.grabbedBy = i;
+  if (state.plumbLockEnabled) {
+    setModelUpright();
+    updateModelGroundPosition();
+    grip.getWorldPosition(grabStartCtrlPos);
+    grabStartModelPos.copy(modelGroup.position);
+    grabStartCtrlYaw = getControllerYaw(grip);
+    grabStartModelYaw = modelGroup.rotation.y;
+  } else {
+    grip.attach(modelGroup);
+  }
 }
 
 export async function initXRButton() {
@@ -151,8 +190,7 @@ export async function startXRSession() {
       state.hudHoldProgress = 0;
       state.hudHoldLabel = '';
       state.lastRenderedHudHoldStep = -1;
-      leftYHoldStartTime = 0;
-      leftYHoldFired = false;
+      Object.values(holdButtons).forEach(btn => { btn.pressed = false; btn.fired = false; btn.label = ''; });
       triggerStates.forEach(st => { st.held = false; st.holdFired = false; });
       endPanelGrab();
       endArPanel();
@@ -176,9 +214,9 @@ function getRightControllerIndex() {
   return controllers.findIndex(c => c.userData.handedness === 'right');
 }
 
-// Trigger-Anzeige („Reset…“ oder „Position ist GESPERRT“) im Unterschied zur Undo-Anzeige der Y-Taste
+// Trigger-Anzeige („Reset…“ oder „Position ist GESPERRT“) im Unterschied zu den Anzeigen der Tasten Y und A
 function isTriggerHoldLabel() {
-  return state.hudHoldLabel !== '' && !state.hudHoldLabel.includes('Undo');
+  return state.hudHoldLabel === RESET_HOLD_LABEL || state.hudHoldLabel === LOCKED_HOLD_LABEL;
 }
 
 function performTriggerReset() {
@@ -328,17 +366,7 @@ export function setupXRControllers() {
         return;
       }
       pushUndoSnapshot('Modell verschoben / gedreht');
-      state.grabbedBy = i;
-      if (state.plumbLockEnabled) {
-        setModelUpright();
-        updateModelGroundPosition();
-        grip.getWorldPosition(grabStartCtrlPos);
-        grabStartModelPos.copy(modelGroup.position);
-        grabStartCtrlYaw = getControllerYaw(grip);
-        grabStartModelYaw = modelGroup.rotation.y;
-      } else {
-        grip.attach(modelGroup);
-      }
+      startModelGrab(i);
     });
 
     grip.addEventListener('squeezeend', () => {
@@ -485,8 +513,8 @@ export function updateTriggerHoldProgress() {
         anyHoldingReset = true;
         state.hudHoldProgress = clamp01(elapsed / HOLD_RESET_MS);
         state.hudHoldLabel = state.positionLocked
-          ? 'Position ist GESPERRT'
-          : 'Halten für Reset (1,2 m vor dir)...';
+          ? LOCKED_HOLD_LABEL
+          : RESET_HOLD_LABEL;
         const step = Math.floor(state.hudHoldProgress * 20);
         if (step !== state.lastRenderedHudHoldStep) {
           state.lastRenderedHudHoldStep = step;
@@ -504,6 +532,47 @@ export function updateTriggerHoldProgress() {
   }
 }
 
+function setHoldDisplay(progress, label) {
+  state.hudHoldProgress = progress;
+  state.hudHoldLabel = label;
+  const step = label ? Math.floor(progress * 20) : -1;
+  if (step !== state.lastRenderedHudHoldStep) {
+    state.lastRenderedHudHoldStep = step;
+    updateArHud();
+  }
+}
+
+function updateHoldButton(btn, pressed, holdLabel, onShort, onHold) {
+  const now = performance.now();
+  const clearDisplay = () => {
+    if (btn.label && state.hudHoldLabel === btn.label) setHoldDisplay(0, '');
+    btn.label = '';
+  };
+  if (pressed && !btn.pressed) {
+    btn.startTime = now;
+    btn.fired = false;
+  } else if (pressed && !btn.fired) {
+    const elapsed = now - btn.startTime;
+    if (elapsed >= BUTTON_HOLD_MS) {
+      btn.fired = true;
+      clearDisplay();
+      onHold();
+    } else if (elapsed > 140) {
+      btn.label = holdLabel;
+      setHoldDisplay(clamp01(elapsed / BUTTON_HOLD_MS), holdLabel);
+    }
+  } else if (!pressed && btn.pressed) {
+    clearDisplay();
+    if (!btn.fired) onShort();
+  }
+  btn.pressed = pressed;
+}
+
+// Kurze Vibration als Rückmeldung, auch wenn Legende und Infoleiste ausgeblendet sind
+function pulseController(gamepad) {
+  gamepad?.hapticActuators?.[0]?.pulse?.(0.6, 80)?.catch?.(() => {});
+}
+
 // Tastennummern nach Oculus-Touch-Profil: links 4 = X, 5 = Y; rechts 4 = A, 5 = B.
 // Die Steam Frame meldet sich laut Valve als Touch-Controller. Dort liegt links X auf Steuerkreuz unten
 // und Y auf Steuerkreuz oben/links/rechts; rechts lösen X, Y und B alle Taste 5 aus.
@@ -514,6 +583,7 @@ export function handleXRGamepads(dt) {
   let rightA = false, rightB = false, rightStickClick = false;
   let leftStickClick = false, leftX = false, leftY = false;
   let leftStickMoving = false;
+  let rightGamepad = null;
   let rightStickMoving = false;
 
   for (const source of session.inputSources) {
@@ -548,6 +618,7 @@ export function handleXRGamepads(dt) {
       if (gp.buttons[4] && gp.buttons[4].pressed) leftX = true;
       if (gp.buttons[5] && gp.buttons[5].pressed) leftY = true;
     } else if (source.handedness === 'right') {
+      rightGamepad = gp;
       if (!holdsPanel && state.grabbedBy === null && !state.positionLocked) {
         if (Math.abs(axX) > deadzone || (!state.plumbLockEnabled && Math.abs(axY) > deadzone)) {
           rightStickMoving = true;
@@ -574,7 +645,6 @@ export function handleXRGamepads(dt) {
 
   if (leftStickClick && !prevLeftStickClick) toggleArLegend();
   if (rightStickClick && !prevRightStickClick) selectNextPart();
-  if (rightA && !prevRightA) rotateUVGrain(45);
   if (rightB && !prevRightB) {
     const primary = getPrimaryPart();
     if (primary) {
@@ -586,44 +656,19 @@ export function handleXRGamepads(dt) {
   if (leftX && !prevLeftX) setDimFrameVisible(!state.dimFrameVisible);
 
   // Taste Y (Steam Frame: Steuerkreuz oben / links / rechts): kurz = nächstes Material | 0,6 s halten = Rückgängig (Undo)
-  const now = performance.now();
-  if (leftY && !prevLeftY) {
-    leftYHoldStartTime = now;
-    leftYHoldFired = false;
-  } else if (leftY && !leftYHoldFired) {
-    const elapsed = now - leftYHoldStartTime;
-    if (elapsed >= UNDO_HOLD_MS) {
-      leftYHoldFired = true;
-      state.hudHoldProgress = 0;
-      state.hudHoldLabel = '';
-      state.lastRenderedHudHoldStep = -1;
-      undoLastAction();
-    } else if (elapsed > 140) {
-      state.hudHoldProgress = clamp01(elapsed / UNDO_HOLD_MS);
-      state.hudHoldLabel = `Halten für Undo (${state.undoStack.length}/${MAX_UNDO_STEPS})...`;
-      const step = Math.floor(state.hudHoldProgress * 20);
-      if (step !== state.lastRenderedHudHoldStep) {
-        state.lastRenderedHudHoldStep = step;
-        updateArHud();
-      }
-    }
-  } else if (!leftY && prevLeftY) {
-    if (state.hudHoldLabel.includes('Undo')) {
-      state.hudHoldProgress = 0;
-      state.hudHoldLabel = '';
-      state.lastRenderedHudHoldStep = -1;
-      updateArHud();
-    }
-    if (!leftYHoldFired && state.stoneLibrary.length > 0) {
-      applyLibraryPreset(state.currentLibIndex + 1);
-    }
-    leftYHoldFired = false;
-  }
+  updateHoldButton(holdButtons.leftY, leftY, `Halten für Undo (${state.undoStack.length}/${MAX_UNDO_STEPS})...`, () => {
+    if (state.stoneLibrary.length > 0) applyLibraryPreset(state.currentLibIndex + 1);
+  }, undoLastAction);
+
+  // Taste A: kurz = Maserung +45° | 0,6 s halten = Lotrecht / Frei im Raum
+  updateHoldButton(holdButtons.rightA, rightA, `Halten für „${state.plumbLockEnabled ? 'Frei im Raum' : 'Lotrecht'}“...`, () => rotateUVGrain(45), () => {
+    const wasPlumb = state.plumbLockEnabled;
+    togglePlacementMode();
+    if (state.plumbLockEnabled !== wasPlumb) pulseController(rightGamepad);
+  });
 
   prevLeftStickClick = leftStickClick;
-  prevRightA = rightA;
   prevRightB = rightB;
   prevRightStickClick = rightStickClick;
   prevLeftX = leftX;
-  prevLeftY = leftY;
 }
