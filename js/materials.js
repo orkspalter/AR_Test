@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CM_TO_METERS, FINISH_PRESETS } from './config.js';
 import { state, dom, getTargetParts } from './state.js';
-import { MAX_GPU_TEX, MAX_ANISO } from './scene.js';
+import { MAX_DATA_TEX, MAX_GPU_TEX, MAX_ANISO } from './scene.js';
 import { isClippingActiveNow, groundClipPlane } from './ground.js';
 import { syncUIWithSelectedPart } from './models.js';
 import { pushUndoSnapshot } from './project.js';
@@ -43,11 +43,40 @@ export function assignTexture(part, slot, tex, source) {
   if (slot === 'map') part.material.color.setHex(tex ? TEXTURED_STONE_COLOR : BASE_STONE_COLOR);
   part.material.needsUpdate = true;
   if (oldTex !== tex) disposeTextureIfUnused(oldTex);
+  if (oldTex) pruneTextureCache();
 }
 
+// Eigene Textur-Instanz (Wrapping unabhängig), die sich Bilddaten und Grafikspeicher mit dem Original teilt
+export function shareTexture(tex, wrapMode) {
+  const own = tex.clone();
+  own.wrapS = wrapMode;
+  own.wrapT = wrapMode;
+  own.version = tex.version; // needsUpdate würde die geteilten Bilddaten unnötig neu hochladen
+  return own;
+}
+
+// Bereits dekodierte Bilder: { source, isColor, promise }. So liegt dasselbe Bild nur einmal im Speicher,
+// auch wenn mehrere Bauteile oder Varianten es verwenden.
+let textureCache = [];
+
 export function loadTextureFromSource(source, slot, wrapMode) {
-  const isFile = source instanceof Blob;
-  return loadImageAsTexture(isFile ? URL.createObjectURL(source) : source, slot === 'map', wrapMode, isFile);
+  const isColor = slot === 'map';
+  let entry = textureCache.find(e => e.source === source && e.isColor === isColor);
+  if (!entry) {
+    const isFile = source instanceof Blob;
+    const promise = loadImageAsTexture(isFile ? URL.createObjectURL(source) : source, isColor, wrapMode, isFile);
+    entry = { source, isColor, promise };
+    textureCache.push(entry);
+    promise.catch(() => { textureCache = textureCache.filter(e => e !== entry); });
+  }
+  return entry.promise.then(({ tex, width, height }) => ({ tex: shareTexture(tex, wrapMode), width, height }));
+}
+
+export function pruneTextureCache() {
+  const used = new Set();
+  [state.modelParts, ...state.variants.map(v => v.parts ?? [])].flat()
+    .forEach(part => Object.values(part.textureSources).forEach(source => used.add(source)));
+  textureCache = textureCache.filter(entry => used.has(entry.source));
 }
 
 export function resetPartMaterial(part) {
@@ -132,7 +161,7 @@ export function updateMetricUVsForPart(part) {
   geometry.attributes.uv.needsUpdate = true;
 }
 
-function createSafeCanvasFromImage(img, maxDim = MAX_GPU_TEX) {
+function createSafeCanvasFromImage(img, maxDim) {
   const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
   const w = Math.max(1, Math.round(img.width * scale));
   const h = Math.max(1, Math.round(img.height * scale));
@@ -147,11 +176,11 @@ function createSafeCanvasFromImage(img, maxDim = MAX_GPU_TEX) {
   return canvas;
 }
 
-export function loadImageAsTexture(src, isColorMap, wrapMode, revokeAfterLoad = false) {
+function loadImageAsTexture(src, isColorMap, wrapMode, revokeAfterLoad = false) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
-      const safeCanvas = createSafeCanvasFromImage(img, MAX_GPU_TEX);
+      const safeCanvas = createSafeCanvasFromImage(img, isColorMap ? MAX_GPU_TEX : MAX_DATA_TEX);
       if (revokeAfterLoad) URL.revokeObjectURL(src);
       const tex = new THREE.CanvasTexture(safeCanvas);
       tex.wrapS = wrapMode;
@@ -374,9 +403,9 @@ export async function applyLibraryPresetToParts(index, targets, expectedToken = 
   let newColor = null, newNormal = null, newRough = null;
   try {
     const [colorRes, normalRes, roughRes] = await Promise.all([
-      colorPath ? loadImageAsTexture(colorPath, true, targetWrap).then(r => { newColor = r.tex; return r; }) : Promise.resolve(null),
-      normalPath ? loadImageAsTexture(normalPath, false, targetWrap).then(r => { newNormal = r.tex; return r; }) : Promise.resolve(null),
-      roughPath ? loadImageAsTexture(roughPath, false, targetWrap).then(r => { newRough = r.tex; return r; }) : Promise.resolve(null)
+      colorPath ? loadTextureFromSource(colorPath, 'map', targetWrap).then(r => { newColor = r.tex; return r; }) : Promise.resolve(null),
+      normalPath ? loadTextureFromSource(normalPath, 'normalMap', targetWrap).then(r => { newNormal = r.tex; return r; }) : Promise.resolve(null),
+      roughPath ? loadTextureFromSource(roughPath, 'roughnessMap', targetWrap).then(r => { newRough = r.tex; return r; }) : Promise.resolve(null)
     ]);
 
     if (expectedToken !== undefined && expectedToken !== state.materialLoadToken) {
@@ -393,11 +422,7 @@ export async function applyLibraryPresetToParts(index, targets, expectedToken = 
       // Eigene Textur-Instanz je Bauteil (Bilddaten bleiben geteilt), damit Wrapping unabhängig ist
       const forPart = (tex) => {
         if (!tex) return null;
-        const own = partIdx === 0 ? tex : tex.clone();
-        own.wrapS = part.wrapMode;
-        own.wrapT = part.wrapMode;
-        own.needsUpdate = true;
-        return own;
+        return partIdx === 0 && part.wrapMode === targetWrap ? tex : shareTexture(tex, part.wrapMode);
       };
 
       if (newColor) {

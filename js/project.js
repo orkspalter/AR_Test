@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { LIGHTING_PRESETS, FINISH_PRESETS, MAX_UNDO_STEPS, round4, slugifyFilename } from './config.js';
 import { state, dom } from './state.js';
+import { createZip, isZipFile, readZip } from './archive.js';
 import {
   modelGroup,
   applyLightingPreset,
+  loadCustomHdri,
   applyDesktopBackground,
   updateSunLightPosition,
   getModelWorldTransform,
@@ -23,7 +25,8 @@ import {
   syncUIWithSelectedPart,
   updateFloorAlignment,
   setPlumbLock,
-  setDimFrameVisible
+  setDimFrameVisible,
+  loadModelFile
 } from './models.js';
 import {
   TEXTURE_SLOTS,
@@ -36,6 +39,7 @@ import {
   findLibraryIndexForSavedPart,
   applyLibraryPresetToParts
 } from './materials.js';
+import { MAX_VARIANTS, activateVariant, addVariant, getVariantParts, resetVariants } from './variants.js';
 import { setVrKeyColorHex, setPositionLocked } from './xr.js';
 import {
   snapshotInscriptions,
@@ -96,6 +100,7 @@ function captureSnapshot(label) {
   const { position, rotation } = getModelWorldTransform();
   return {
     label,
+    variant: state.activeVariant,
     modelPosition: [position.x, position.y, position.z],
     modelRotation: [rotation.x, rotation.y, rotation.z],
     selectedPartIndex: state.selectedPartIndex,
@@ -160,6 +165,7 @@ export async function undoLastAction() {
   if (state.undoInProgress || state.undoStack.length === 0) return;
   const snap = state.undoStack.pop();
   state.undoInProgress = true;
+  activateVariant(snap.variant);
   const myToken = ++state.materialLoadToken;
   updateUndoButton();
   dom.statusLine.textContent = `Stelle wieder her: ${snap.label}...`;
@@ -243,17 +249,59 @@ export async function undoLastAction() {
   }
 }
 
-export function saveProjectFile() {
+// Vollständige Materialbeschreibung eines Bauteils; addFile nimmt Bilddateien ins Archiv auf
+function serializePart(part, idx, addFile) {
+  const textures = Object.fromEntries(TEXTURE_SLOTS.map(slot => {
+    const source = part.textureSources[slot];
+    if (!source) return [slot, null];
+    return [slot, source instanceof Blob ? { file: addFile('texturen', source) } : { path: source }];
+  }));
+  return {
+    index: idx,
+    name: state.modelParts[idx].name,
+    libraryIndex: part.libraryIndex,
+    libraryKey: part.libraryKey,
+    hasManualColor: part.hasManualColor,
+    hasManualNormal: part.hasManualNormal,
+    hasManualRoughness: part.hasManualRoughness,
+    baseLabel: part.baseLabel,
+    normalLabel: part.normalLabel,
+    roughnessLabel: part.roughnessLabel,
+    tileSizeMeters: round4(part.tileSizeMeters),
+    uvRotationDeg: part.uvRotationDeg,
+    finishKey: part.finishKey,
+    wrapMode: part.wrapMode === THREE.MirroredRepeatWrapping ? 'mirror' : 'repeat',
+    textures
+  };
+}
+
+export async function saveProjectFile() {
+  dom.errBox.textContent = '';
+  try {
+    await writeProjectArchive();
+  } catch (err) {
+    // z. B. wenn eine ausgewählte Datei inzwischen verschoben oder gelöscht wurde
+    dom.errBox.textContent = `Projekt konnte nicht gespeichert werden: ${err?.message || String(err)}`;
+  }
+}
+
+async function writeProjectArchive() {
+  const fileNames = new Map(); // Datei -> Name im Archiv, jede Datei nur einmal
+  const addFile = (folder, file) => {
+    if (!fileNames.has(file)) fileNames.set(file, `${folder}/${fileNames.size + 1}_${file.name}`);
+    return fileNames.get(file);
+  };
   const dims = getOrientedDimensionsCm();
   const { position, rotation } = getModelWorldTransform();
   const projectData = {
     format: 'naturstein-ar-projekt',
-    version: 2,
+    version: 3,
     savedAt: new Date().toISOString(),
     projectName: dom.projectNameInput.value.trim(),
     customerNote: dom.projectNoteInput.value.trim(),
     modelInfo: {
       fileName: state.currentModelFileName,
+      file: state.currentModelFile ? addFile('modell', state.currentModelFile) : null,
       type: state.loadedModelRaw ? state.loadedModelRaw.type : 'default',
       cadZUp: !state.loadedModelRaw?.isGltf,
       dimensionsCm: {
@@ -279,6 +327,7 @@ export function saveProjectFile() {
     settings: {
       lightingPreset: state.currentLightingKey === 'custom_hdr' ? 'overcast' : state.currentLightingKey,
       customHdrFileName: state.currentLightingKey === 'custom_hdr' ? state.customHdrFileName : '',
+      customHdrFile: state.customHdrFile ? addFile('umgebung', state.customHdrFile) : null,
       sunAzimuthDeg: Math.round(state.sunAzimuthDeg),
       desktopSkyVisible: state.desktopSkyVisible,
       dimFrameVisible: state.dimFrameVisible,
@@ -289,26 +338,19 @@ export function saveProjectFile() {
       vrKeyHex: '#' + state.vrKeyColor.getHexString(),
       selectedPartIndex: state.selectedPartIndex
     },
-    parts: state.modelParts.map((part, idx) => ({
-      index: idx,
-      name: part.name,
-      libraryIndex: part.libraryIndex,
-      libraryKey: part.libraryKey,
-      hasManualColor: part.hasManualColor,
-      hasManualNormal: part.hasManualNormal,
-      hasManualRoughness: part.hasManualRoughness,
-      baseLabel: part.baseLabel,
-      normalLabel: part.normalLabel,
-      roughnessLabel: part.roughnessLabel,
-      tileSizeMeters: round4(part.tileSizeMeters),
-      uvRotationDeg: part.uvRotationDeg,
-      finishKey: part.finishKey,
-      wrapMode: part.wrapMode === THREE.MirroredRepeatWrapping ? 'mirror' : 'repeat'
+    activeVariant: state.activeVariant.name,
+    variants: state.variants.map(v => ({
+      name: v.name,
+      parts: getVariantParts(v).map((part, idx) => serializePart(part, idx, addFile))
     })),
     inscriptions: serializeInscriptionsForProject()
   };
 
-  const blob = new Blob([JSON.stringify(projectData, null, 2)], { type: 'application/json' });
+  const json = new Blob([JSON.stringify(projectData, null, 2)], { type: 'application/json' });
+  const blob = await createZip([
+    { name: PROJECT_JSON_NAME, blob: json },
+    ...[...fileNames].map(([file, name]) => ({ name, blob: file }))
+  ]);
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -318,7 +360,8 @@ export function saveProjectFile() {
   document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 
-  showProjectNotice(`Projekt gespeichert: ${a.download}`);
+  const sizeMb = (blob.size / 1024 / 1024).toFixed(1).replace('.', ',');
+  showProjectNotice(`Projekt gespeichert: ${a.download} (${sizeMb} MB, mit Modell, Texturen und Varianten)`);
 }
 
 const isVec3 = (v) => Array.isArray(v) && v.length === 3 && v.every(n => Number.isFinite(n));
@@ -337,26 +380,165 @@ function parseSlopeState(raw) {
   };
 }
 
+const PROJECT_JSON_NAME = 'projekt.json';
+
+// [Textur, Bezeichnung, Merker „manuell geladen“, Beschriftung]
+const SAVED_TEXTURES = [
+  ['map', 'Color-Map', 'hasManualColor', 'baseLabel'],
+  ['normalMap', 'Normal-Map', 'hasManualNormal', 'normalLabel'],
+  ['roughnessMap', 'Roughness-Map', 'hasManualRoughness', 'roughnessLabel']
+];
+
+// Version 3 kennt Varianten, ältere Dateien nur eine Bauteilliste
+function readSavedVariants(data) {
+  if (!data || typeof data !== 'object') return null;
+  const list = Array.isArray(data.variants) ? data.variants : [{ name: 'A', parts: data.parts }];
+  const isValid = list.length > 0 && list.every(v => v && Array.isArray(v.parts));
+  return isValid ? list.slice(0, MAX_VARIANTS) : null;
+}
+
+// Pfade aus Projektdateien nur laden, wenn sie zur eigenen Steinbibliothek gehören
+function isLibraryTexture(path) {
+  return typeof path === 'string' && state.stoneLibrary.some(item => Object.values(item).includes(path));
+}
+
+// Überträgt gespeicherte Bauteile auf die aktive Variante. Liefert die Zahl der nicht zugeordneten
+// Bauteile oder null, wenn inzwischen etwas anderes geladen wurde.
+async function applySavedParts(savedParts, openFile, warnings) {
+  const usedPartIndices = new Set();
+  let unmatchedParts = 0;
+  const myToken = ++state.materialLoadToken;
+
+  for (const savedPart of savedParts) {
+    if (myToken !== state.materialLoadToken) return null;
+    if (!savedPart || typeof savedPart !== 'object') continue;
+
+    let targetIdx = state.modelParts.findIndex((p, idx) => !usedPartIndices.has(idx) && p.name === savedPart.name);
+    if (targetIdx < 0 && typeof savedPart.index === 'number' && savedPart.index >= 0 && savedPart.index < state.modelParts.length && !usedPartIndices.has(savedPart.index)) {
+      targetIdx = savedPart.index;
+    }
+    if (targetIdx < 0) {
+      unmatchedParts++;
+      continue;
+    }
+
+    usedPartIndices.add(targetIdx);
+    const targetPart = state.modelParts[targetIdx];
+
+    // Texturen des vorherigen Projekts dürfen nicht stehen bleiben
+    resetPartMaterial(targetPart);
+
+    if (!savedPart.hasManualColor && (savedPart.libraryKey || savedPart.libraryIndex >= 0)) {
+      const libIdx = findLibraryIndexForSavedPart(savedPart);
+      if (libIdx >= 0) {
+        try {
+          await applyLibraryPresetToParts(libIdx, [targetPart], myToken);
+        } catch (err) {
+          if (myToken !== state.materialLoadToken) return null;
+          warnings.push(`Bibliotheks-Material für „${targetPart.name}“ konnte nicht geladen werden (${err.message}).`);
+        }
+        if (myToken !== state.materialLoadToken) return null;
+      } else {
+        warnings.push(`Material „${savedPart.baseLabel || savedPart.libraryKey}“ für „${targetPart.name}“ fehlt in der aktuellen steine.json.`);
+      }
+    }
+
+    for (const [slot, title, flag, label] of SAVED_TEXTURES) {
+      const saved = savedPart.textures?.[slot];
+      const isManual = Boolean(savedPart[flag]);
+      if (savedPart.textures && !saved && targetPart.textureSources[slot]) assignTexture(targetPart, slot, null, null);
+
+      const source = await openFile(saved?.file) ?? (isLibraryTexture(saved?.path) ? saved.path : null);
+      if (myToken !== state.materialLoadToken) return null;
+      if (source && source !== targetPart.textureSources[slot]) {
+        try {
+          const { tex } = await loadTextureFromSource(source, slot, targetPart.wrapMode);
+          if (myToken !== state.materialLoadToken) {
+            tex.dispose();
+            return null;
+          }
+          assignTexture(targetPart, slot, tex, source);
+        } catch (err) {
+          if (myToken !== state.materialLoadToken) return null;
+          warnings.push(`${title} für „${targetPart.name}“ konnte nicht geladen werden (${err.message}).`);
+        }
+      }
+
+      const isRestored = targetPart.textureSources[slot] !== null;
+      if (isManual && !isRestored) {
+        warnings.push(`Manuelle ${title} für „${targetPart.name}“ (${savedPart[label] || 'unbekannt'}) bitte erneut laden.`);
+      } else if (savedPart.textures) {
+        targetPart[flag] = isManual;
+        if (isRestored && typeof savedPart[label] === 'string') targetPart[label] = savedPart[label];
+        else if (slot !== 'map') targetPart[label] = '';
+      }
+    }
+    updateMaterialLabel(targetPart);
+
+    const wrapMode = savedPart.wrapMode === 'mirror' ? THREE.MirroredRepeatWrapping : THREE.RepeatWrapping;
+    targetPart.wrapMode = wrapMode;
+    [targetPart.material.map, targetPart.material.normalMap, targetPart.material.roughnessMap].forEach(tex => {
+      if (tex) {
+        tex.wrapS = wrapMode;
+        tex.wrapT = wrapMode;
+        tex.needsUpdate = true;
+      }
+    });
+
+    if (typeof savedPart.tileSizeMeters === 'number') {
+      targetPart.tileSizeMeters = Math.min(2.00, Math.max(0.10, savedPart.tileSizeMeters));
+    }
+    if (typeof savedPart.uvRotationDeg === 'number') {
+      targetPart.uvRotationDeg = ((savedPart.uvRotationDeg % 360) + 360) % 360;
+    }
+    updateMetricUVsForPart(targetPart);
+
+    if (savedPart.finishKey && FINISH_PRESETS[savedPart.finishKey]) {
+      applyFinishToParts(savedPart.finishKey, [targetPart]);
+    }
+  }
+  return unmatchedParts;
+}
+
 export async function loadProjectFromFile(file) {
   dom.errBox.textContent = '';
   hideProjectNotice();
 
   let data;
+  let files = new Map();
   try {
-    const text = await file.text();
-    data = JSON.parse(text);
+    if (await isZipFile(file)) files = await readZip(file);
+    const json = files.size > 0 ? files.get(PROJECT_JSON_NAME) : file;
+    if (!json) throw new Error(`${PROJECT_JSON_NAME} fehlt im Archiv.`);
+    data = JSON.parse(await json.text());
   } catch (err) {
     dom.errBox.textContent = `Projektdatei ungültig: ${err.message}`;
     return;
   }
 
-  if (!data || typeof data !== 'object' || !Array.isArray(data.parts)) {
-    dom.errBox.textContent = 'Projektdatei hat nicht das erwartete .projekt.json-Format.';
+  const savedVariants = readSavedVariants(data);
+  if (!savedVariants) {
+    dom.errBox.textContent = 'Projektdatei hat nicht das erwartete Format.';
     return;
   }
 
+  const openedFiles = new Map();
+  // Kopie im Arbeitsspeicher: Undo und erneutes Speichern gelingen auch, wenn die Projektdatei verschoben wird
+  const openFile = async (name) => {
+    if (typeof name !== 'string' || !files.has(name)) return null;
+    if (!openedFiles.has(name)) {
+      const originalName = name.replace(/^.*\//, '').replace(/^\d+_/, '');
+      openedFiles.set(name, new File([await files.get(name).arrayBuffer()], originalName));
+    }
+    return openedFiles.get(name);
+  };
+
+  const modelFile = await openFile(data.modelInfo?.file);
+  if (modelFile && !await loadModelFile(modelFile)) return;
+
   const warnings = [];
   clearUndoHistory();
+  resetVariants();
 
   dom.projectNameInput.value = typeof data.projectName === 'string' ? data.projectName : '';
   dom.projectNoteInput.value = typeof data.customerNote === 'string' ? data.customerNote : '';
@@ -369,7 +551,7 @@ export async function loadProjectFromFile(file) {
   }
 
   if (data.modelInfo && data.modelInfo.fileName && data.modelInfo.fileName !== state.currentModelFileName) {
-    warnings.push(`3D-Modell „${data.modelInfo.fileName}“ bitte manuell laden (Browser öffnen lokale Dateien nicht automatisch). Erst Modell laden, dann .projekt.json anwenden.`);
+    warnings.push(`3D-Modell „${data.modelInfo.fileName}“ bitte manuell laden: Diese ältere Projektdatei enthält es nicht. Erst Modell laden, dann die Projektdatei anwenden.`);
   }
 
   if (data.settings) {
@@ -381,7 +563,10 @@ export async function loadProjectFromFile(file) {
     if (data.settings.lightingPreset && LIGHTING_PRESETS[data.settings.lightingPreset]) {
       applyLightingPreset(data.settings.lightingPreset);
     }
-    if (data.settings.customHdrFileName) {
+    const hdrFile = await openFile(data.settings.customHdrFile);
+    if (hdrFile) {
+      await loadCustomHdri(hdrFile);
+    } else if (data.settings.customHdrFileName) {
       warnings.push(`Eigenes Außen-HDRI „${data.settings.customHdrFileName}“ bitte bei Bedarf erneut laden.`);
     }
     if (typeof data.settings.desktopSkyVisible === 'boolean') {
@@ -446,77 +631,16 @@ export async function loadProjectFromFile(file) {
     updateSunLightPosition();
   }
 
-  const usedPartIndices = new Set();
   let unmatchedParts = 0;
-  const myToken = ++state.materialLoadToken;
-
-  for (const savedPart of data.parts) {
-    if (myToken !== state.materialLoadToken) return;
-    if (!savedPart || typeof savedPart !== 'object') continue;
-
-    let targetIdx = state.modelParts.findIndex((p, idx) => !usedPartIndices.has(idx) && p.name === savedPart.name);
-    if (targetIdx < 0 && typeof savedPart.index === 'number' && savedPart.index >= 0 && savedPart.index < state.modelParts.length && !usedPartIndices.has(savedPart.index)) {
-      targetIdx = savedPart.index;
-    }
-    if (targetIdx < 0) {
-      unmatchedParts++;
-      continue;
-    }
-
-    usedPartIndices.add(targetIdx);
-    const targetPart = state.modelParts[targetIdx];
-
-    // Texturen des vorherigen Projekts dürfen nicht stehen bleiben
-    resetPartMaterial(targetPart);
-
-    if (savedPart.hasManualColor) {
-      warnings.push(`Manuelle Color-Map für „${targetPart.name}“ (${savedPart.baseLabel || 'unbekannt'}) bitte erneut laden.`);
-    } else if (savedPart.libraryKey || (typeof savedPart.libraryIndex === 'number' && savedPart.libraryIndex >= 0)) {
-      const libIdx = findLibraryIndexForSavedPart(savedPart);
-      if (libIdx >= 0) {
-        try {
-          await applyLibraryPresetToParts(libIdx, [targetPart], myToken);
-        } catch (err) {
-          if (myToken !== state.materialLoadToken) return;
-          warnings.push(`Bibliotheks-Material für „${targetPart.name}“ konnte nicht geladen werden (${err.message}).`);
-        }
-        if (myToken !== state.materialLoadToken) return;
-      } else {
-        warnings.push(`Material „${savedPart.baseLabel || savedPart.libraryKey}“ für „${targetPart.name}“ fehlt in der aktuellen steine.json.`);
-      }
-    }
-
-    if (savedPart.hasManualNormal) {
-      warnings.push(`Manuelle Normal-Map für „${targetPart.name}“ (${savedPart.normalLabel || 'Normal'}) bitte erneut laden.`);
-    }
-    if (savedPart.hasManualRoughness) {
-      warnings.push(`Manuelle Roughness-Map für „${targetPart.name}“ (${savedPart.roughnessLabel || 'Roughness'}) bitte erneut laden.`);
-    }
-
-    const wrapMode = savedPart.wrapMode === 'mirror' ? THREE.MirroredRepeatWrapping : THREE.RepeatWrapping;
-    targetPart.wrapMode = wrapMode;
-    [targetPart.material.map, targetPart.material.normalMap, targetPart.material.roughnessMap].forEach(tex => {
-      if (tex) {
-        tex.wrapS = wrapMode;
-        tex.wrapT = wrapMode;
-        tex.needsUpdate = true;
-      }
-    });
-
-    if (typeof savedPart.tileSizeMeters === 'number') {
-      targetPart.tileSizeMeters = Math.min(2.00, Math.max(0.10, savedPart.tileSizeMeters));
-    }
-    if (typeof savedPart.uvRotationDeg === 'number') {
-      targetPart.uvRotationDeg = ((savedPart.uvRotationDeg % 360) + 360) % 360;
-    }
-    updateMetricUVsForPart(targetPart);
-
-    if (savedPart.finishKey && FINISH_PRESETS[savedPart.finishKey]) {
-      applyFinishToParts(savedPart.finishKey, [targetPart]);
-    }
+  for (const [idx, saved] of savedVariants.entries()) {
+    if (idx > 0) addVariant();
+    const unmatched = await applySavedParts(saved.parts, openFile, warnings);
+    if (unmatched === null) return; // durch eine neuere Aktion abgelöst
+    if (idx === 0) unmatchedParts = unmatched;
   }
-
-  if (myToken !== state.materialLoadToken) return;
+  const activeIdx = savedVariants.findIndex(v => v.name === data.activeVariant);
+  activateVariant(state.variants[Math.max(0, activeIdx)]);
+  const myToken = state.materialLoadToken;
 
   if (unmatchedParts > 0) {
     warnings.push(`${unmatchedParts} gespeicherte Bauteil-Einstellung(en) passten nicht zur Bauteilanzahl des geladenen Modells.`);
@@ -544,7 +668,7 @@ export async function loadProjectFromFile(file) {
   syncUIWithSelectedPart();
 
   if (warnings.length > 0) {
-    showProjectNotice(`Projekt „${file.name}“ geladen – Hinweise:\n• ` + warnings.join('\n• '));
+    showProjectNotice(`Projekt „${file.name}“ geladen – Hinweise:\n• ` + [...new Set(warnings)].join('\n• '));
   } else {
     showProjectNotice(`Projekt „${file.name}“ vollständig wiederhergestellt.`);
   }

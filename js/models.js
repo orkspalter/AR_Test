@@ -7,7 +7,8 @@ import { state, dom, getTargetParts, getPrimaryPart } from './state.js';
 import { scene, modelGroup, pivotGroup, dimFrameGroup, releaseModelGrab, setModelUpright } from './scene.js';
 import { applyClippingStateToMaterials, updateModelGroundPosition, updateSlopeVisuals } from './ground.js';
 import { updateArHud } from './hud.js';
-import { createBaseStoneMaterial, updateMetricUVsForPart } from './materials.js';
+import { createBaseStoneMaterial, pruneTextureCache, updateMetricUVsForPart } from './materials.js';
+import { resetVariants } from './variants.js';
 import { clearUndoHistory } from './project.js';
 import { clearAllInscriptionMeshes, pruneUnusedAssets } from './inscription.js';
 
@@ -288,6 +289,7 @@ export function setPartsFromGeometries(partSpecs) {
   }
   state.inscriptionPlaceMode = false;
   clearUndoHistory();
+  resetVariants();
   pruneUnusedAssets();
 
   const uniqueTextures = new Set();
@@ -337,6 +339,8 @@ export function setPartsFromGeometries(partSpecs) {
     updateMetricUVsForPart(partObj);
     state.modelParts.push(partObj);
   });
+
+  pruneTextureCache();
 
   state.selectedPartIndex = 0;
   applyClippingStateToMaterials(true);
@@ -513,24 +517,20 @@ function disposeLoadedModelRaw(raw) {
   }
 }
 
-function commitLoadedModel(nextRaw, fileName) {
+function commitLoadedModel(nextRaw, file) {
   const prevRaw = state.loadedModelRaw;
-  const prevFileName = state.currentModelFileName;
   state.loadedModelRaw = nextRaw;
-  state.currentModelFileName = fileName;
   try {
     rebuildModelFromRaw();
   } catch (err) {
     state.loadedModelRaw = prevRaw;
-    state.currentModelFileName = prevFileName;
     disposeLoadedModelRaw(nextRaw);
-    dom.errBox.textContent = 'Modell konnte nicht aufgebaut werden: ' + (err?.message || String(err));
-    return;
+    throw new Error('Modell konnte nicht aufgebaut werden: ' + (err?.message || String(err)));
   }
-  dom.modelFileNameLabel.textContent = fileName;
-  if (prevRaw && prevRaw !== nextRaw) {
-    disposeLoadedModelRaw(prevRaw);
-  }
+  state.currentModelFileName = file.name;
+  state.currentModelFile = file;
+  dom.modelFileNameLabel.textContent = file.name;
+  if (prevRaw && prevRaw !== nextRaw) disposeLoadedModelRaw(prevRaw);
 }
 
 function filterValidParts(partList) {
@@ -544,113 +544,47 @@ function filterValidParts(partList) {
   });
 }
 
-export function loadModelFile(file) {
-  if (!file || typeof file.name !== 'string') {
-    dom.errBox.textContent = 'Keine gültige Modelldatei ausgewählt.';
-    return;
+async function parseModelFile(file, ext) {
+  if (ext === 'stl') {
+    const stlGeom = stlLoader.parse(await file.arrayBuffer());
+    if ((stlGeom?.attributes?.position?.count ?? 0) < 3) {
+      stlGeom?.dispose?.();
+      throw new Error('Datei enthält keine gültige 3D-Geometrie.');
+    }
+    return { type: 'stl', stlGeom };
   }
 
-  const lastDot = file.name.lastIndexOf('.');
-  const ext = lastDot >= 0 ? file.name.slice(lastDot + 1).toLowerCase() : '';
+  const isGltf = ext !== 'obj';
+  const root = isGltf
+    ? (await gltfLoader.parseAsync(await file.arrayBuffer(), '')).scene
+    : objLoader.parse(await file.text());
+  const partList = filterValidParts(extractMeshesFromObject3D(root));
+  if (partList.length === 0) throw new Error('Keine gültigen 3D-Meshes in der Datei gefunden.');
+  return { type: 'scene', isGltf, partList };
+}
+
+// Liefert true, wenn das Modell angezeigt wird
+export async function loadModelFile(file) {
+  const ext = /\.([^.]+)$/.exec(file.name)?.[1].toLowerCase() ?? '';
   if (!ALLOWED_MODEL_EXTS.has(ext)) {
     dom.errBox.textContent = `Nicht unterstütztes Dateiformat (.${ext || 'ohne Endung'}). Erlaubt: STL, GLB, GLTF, OBJ.`;
-    return;
+    return false;
   }
 
   dom.errBox.textContent = '';
   const token = ++modelLoadToken;
-  const reader = new FileReader();
-
-  reader.onerror = () => {
-    if (token !== modelLoadToken) return;
-    dom.errBox.textContent = `Datei „${file.name}“ konnte nicht gelesen werden: ${reader.error?.message || 'Unbekannter Lesefehler'}`;
-  };
-  reader.onabort = () => {
-    if (token !== modelLoadToken) return;
-    dom.errBox.textContent = `Laden von „${file.name}“ wurde abgebrochen.`;
-  };
-
-  if (ext === 'stl') {
-    reader.onload = (ev) => {
-      if (token !== modelLoadToken) return;
-      const buffer = ev.target?.result;
-      if (!(buffer instanceof ArrayBuffer)) {
-        dom.errBox.textContent = 'STL-Datei konnte nicht als Binärdaten gelesen werden.';
-        return;
-      }
-      let geom;
-      try {
-        geom = stlLoader.parse(buffer);
-      } catch (err) {
-        dom.errBox.textContent = 'STL-Fehler: ' + (err?.message || String(err));
-        return;
-      }
-      const posAttr = geom?.attributes?.position;
-      if (!posAttr || posAttr.count < 3) {
-        geom?.dispose?.();
-        dom.errBox.textContent = 'STL-Datei enthält keine gültige 3D-Geometrie.';
-        return;
-      }
-      commitLoadedModel({ type: 'stl', stlGeom: geom }, file.name);
-    };
-    reader.readAsArrayBuffer(file);
-  } else if (ext === 'glb' || ext === 'gltf') {
-    reader.onload = (ev) => {
-      if (token !== modelLoadToken) return;
-      const buffer = ev.target?.result;
-      if (!(buffer instanceof ArrayBuffer)) {
-        dom.errBox.textContent = 'GLB/GLTF-Datei konnte nicht als Binärdaten gelesen werden.';
-        return;
-      }
-      try {
-        gltfLoader.parse(buffer, '', (gltf) => {
-          if (token !== modelLoadToken) return;
-          let partList;
-          try {
-            partList = extractMeshesFromObject3D(gltf.scene);
-          } catch (err) {
-            dom.errBox.textContent = 'GLB-Verarbeitungsfehler: ' + (err?.message || String(err));
-            return;
-          }
-          const validParts = filterValidParts(partList);
-          if (validParts.length === 0) {
-            dom.errBox.textContent = 'Keine gültigen 3D-Meshes in der GLB/GLTF-Datei gefunden.';
-            return;
-          }
-          commitLoadedModel({ type: 'scene', isGltf: true, partList: validParts }, file.name);
-        }, (err) => {
-          if (token !== modelLoadToken) return;
-          dom.errBox.textContent = 'GLB-Fehler: ' + (err?.message || String(err));
-        });
-      } catch (err) {
-        if (token !== modelLoadToken) return;
-        dom.errBox.textContent = 'GLB-Fehler: ' + (err?.message || String(err));
-      }
-    };
-    reader.readAsArrayBuffer(file);
-  } else if (ext === 'obj') {
-    reader.onload = (ev) => {
-      if (token !== modelLoadToken) return;
-      const text = ev.target?.result;
-      if (typeof text !== 'string') {
-        dom.errBox.textContent = 'OBJ-Datei konnte nicht als Text gelesen werden.';
-        return;
-      }
-      let partList;
-      try {
-        const objRoot = objLoader.parse(text);
-        partList = extractMeshesFromObject3D(objRoot);
-      } catch (err) {
-        dom.errBox.textContent = 'OBJ-Fehler: ' + (err?.message || String(err));
-        return;
-      }
-      const validParts = filterValidParts(partList);
-      if (validParts.length === 0) {
-        dom.errBox.textContent = 'Keine gültigen 3D-Meshes in der OBJ-Datei gefunden.';
-        return;
-      }
-      commitLoadedModel({ type: 'scene', partList: validParts }, file.name);
-    };
-    reader.readAsText(file);
+  try {
+    const raw = await parseModelFile(file, ext);
+    if (token !== modelLoadToken) {
+      disposeLoadedModelRaw(raw);
+      return false;
+    }
+    commitLoadedModel(raw, file);
+    return true;
+  } catch (err) {
+    if (token === modelLoadToken) {
+      dom.errBox.textContent = `Modell „${file.name}“ konnte nicht geladen werden: ${err?.message || String(err)}`;
+    }
+    return false;
   }
 }

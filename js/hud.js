@@ -191,6 +191,7 @@ export function updateArHud() {
   ctx.font = '23px sans-serif';
   const shortMat = primary.materialLabel.length > 56 ? primary.materialLabel.slice(0, 53) + '...' : primary.materialLabel;
   ctx.fillText(`Material: ${shortMat}`, 30, 148);
+  if (state.variants.length > 1) ctx.fillText(`Variante: ${state.activeVariant.name}`, 865, 148);
 
   ctx.font = '22px sans-serif';
   ctx.fillStyle = state.positionLocked ? panelColors.warning : panelColors.text;
