@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { WORLD_Z_AXIS, clamp01 } from './config.js';
 import { state, dom } from './state.js';
 import { scene, shadowPlane, modelGroup, getModelWorldPosition, isModelOnlyView } from './scene.js';
-import { updateArHud, updateArLegend } from './hud.js';
+import { updateArHud } from './hud.js';
 import { pushUndoSnapshot } from './project.js';
 import { syncInscriptionClipping } from './inscription.js';
 
@@ -80,6 +80,12 @@ export function applyClippingStateToMaterials(forceUpdate = false) {
 export function updateModelGroundPosition() {
   const groundY = getGroundHeightAt(modelGroup.position.x, modelGroup.position.z);
   modelGroup.position.y = groundY - state.sinkDepthMeters;
+}
+
+export function setSinkDepthMeters(meters) {
+  state.sinkDepthMeters = meters;
+  if (state.plumbLockEnabled) updateModelGroundPosition();
+  syncSlopeUI();
 }
 
 export function clearSlopeMarkers() {
@@ -172,7 +178,6 @@ export function syncSlopeUI() {
   applyClippingStateToMaterials();
   updateSlopeVisuals();
   if (state.modelParts.length > 0) updateArHud();
-  if (state.arLegendVisible) updateArLegend();
 }
 
 // Bricht eine laufende Messung ab; ein zuvor übernommenes Gefälle behält seine Messpunkte

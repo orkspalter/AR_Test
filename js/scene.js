@@ -107,7 +107,7 @@ export function setModelUpright() {
   modelGroup.rotation.set(0, yaw, 0);
 }
 
-// Legende in AR/VR ausgeblendet: nur das Modell zeigen, keine Hilfslinien
+// Menü in AR/VR ausgeblendet: nur das Modell zeigen, keine Hilfslinien
 export function isModelOnlyView() {
   return renderer.xr.isPresenting && !state.arLegendVisible && !state.slopeCalibrationActive;
 }
@@ -204,6 +204,14 @@ export function updateEnvironmentRotation() {
   const azRad = THREE.MathUtils.degToRad(state.sunAzimuthDeg);
   if (scene.environmentRotation) scene.environmentRotation.set(0, azRad, 0);
   if (scene.backgroundRotation) scene.backgroundRotation.set(0, azRad, 0);
+}
+
+export function setSunAzimuth(deg) {
+  state.sunAzimuthDeg = deg;
+  dom.sunAzimuthSlider.value = String(Math.round(deg));
+  dom.sunAzimuthVal.textContent = `${Math.round(deg)}°`;
+  updateEnvironmentRotation();
+  updateSunLightPosition();
 }
 
 export function updateSunLightPosition() {

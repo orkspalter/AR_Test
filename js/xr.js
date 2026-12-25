@@ -30,7 +30,6 @@ import {
 } from './ground.js';
 import {
   updateArHud,
-  updateArLegend,
   toggleArLegend,
   repositionArPanel,
   beginArPanel,
@@ -41,6 +40,7 @@ import {
   moveArPanel,
   rememberPanelPlacement
 } from './hud.js';
+import { arMenuMesh, findMenuButton, pressMenuButton, setMenuHover } from './menu.js';
 import {
   refreshPartEmissive,
   flashSelectedParts,
@@ -68,10 +68,15 @@ let grabStartModelYaw = 0;
 const xrRaycaster = new THREE.Raycaster();
 const xrTempMatrix = new THREE.Matrix4();
 
-// Gegriffene Legenden-Tafel: { index, button, distance, localPoint }
+// Gegriffene Menü-Tafel: { index, button, distance, localPoint }
 const PANEL_MIN_DISTANCE_M = 0.6;
 const PANEL_MAX_DISTANCE_M = 5;
 let panelGrab = null;
+
+// Mit dem Trigger gedrückter Menüknopf: { index, id, nextRepeat }
+const MENU_REPEAT_DELAY_MS = 450;
+const MENU_REPEAT_INTERVAL_MS = 90;
+let menuPress = null;
 
 const RESET_HOLD_LABEL = 'Halten für Reset (1,2 m vor dir)...';
 const LOCKED_HOLD_LABEL = 'Position ist GESPERRT';
@@ -104,7 +109,6 @@ export function setPositionLocked(locked) {
   if (state.positionLocked && state.grabbedBy !== null) {
     releaseModelGrab();
   }
-  if (state.arLegendVisible) updateArLegend();
   if (state.modelParts.length > 0) updateArHud();
   dom.statusLine.textContent = state.positionLocked
     ? 'Position gesperrt – Material & Bearbeitung bleiben änderbar.'
@@ -192,6 +196,7 @@ export async function startXRSession() {
       state.lastRenderedHudHoldStep = -1;
       Object.values(holdButtons).forEach(btn => { btn.pressed = false; btn.fired = false; btn.label = ''; });
       triggerStates.forEach(st => { st.held = false; st.holdFired = false; });
+      menuPress = null;
       endPanelGrab();
       endArPanel();
       if (state.grabbedBy !== null) {
@@ -219,7 +224,7 @@ function isTriggerHoldLabel() {
   return state.hudHoldLabel === RESET_HOLD_LABEL || state.hudHoldLabel === LOCKED_HOLD_LABEL;
 }
 
-function performTriggerReset() {
+export function performTriggerReset() {
   if (state.positionLocked) {
     dom.statusLine.textContent = 'Position ist GESPERRT – Reset blockiert.';
     updateArHud();
@@ -264,7 +269,7 @@ function findModelHit() {
   return hits.find(h => !clipActive || groundClipPlane.distanceToPoint(h.point) >= -0.002) ?? null;
 }
 
-// Treffer auf der Legenden-Tafel, sofern das Modell nicht davor steht
+// Treffer auf der Menü-Tafel, sofern das Modell nicht davor steht
 function findPanelHit() {
   const targets = getPanelTargets();
   if (targets.length === 0) return null;
@@ -272,6 +277,29 @@ function findPanelHit() {
   if (!hit) return null;
   const modelHit = findModelHit();
   return modelHit && modelHit.distance < hit.distance ? null : hit;
+}
+
+// Menüknopf unter dem Laser; außerhalb der Knöpfe lässt sich die Tafel greifen
+function getButtonAtHit(hit) {
+  return hit?.object === arMenuMesh ? findMenuButton(hit.uv) : null;
+}
+
+function tryPressMenuButton(i) {
+  aimRayFromController(i);
+  const button = getButtonAtHit(findPanelHit());
+  if (!button) return false;
+  menuPress = { index: i, id: button.id, nextRepeat: performance.now() + MENU_REPEAT_DELAY_MS };
+  pressMenuButton(button.id);
+  pulseController(controllers[i].userData.gamepad);
+  return true;
+}
+
+// Plus / Minus läuft weiter, solange der Trigger gehalten wird und der Laser auf dem Knopf bleibt
+function updateMenuPress(hoveredId) {
+  const now = performance.now();
+  if (hoveredId !== menuPress.id || now < menuPress.nextRepeat) return;
+  menuPress.nextRepeat = now + MENU_REPEAT_INTERVAL_MS;
+  pressMenuButton(menuPress.id, true);
 }
 
 // Liefert true, wenn der Controller auf die Tafel zeigt (dann nicht das Modell greifen oder absetzen)
@@ -330,7 +358,7 @@ export function setupXRControllers() {
       new THREE.SphereGeometry(0.012, 12, 12),
       new THREE.MeshBasicMaterial({ color: 0x00d2ff, depthTest: false })
     );
-    dotMesh.renderOrder = 995;
+    dotMesh.renderOrder = 1001; // vor der Menü-Tafel (1000)
     dotMesh.visible = false;
     controller.add(dotMesh);
     lasers.push({ line: laserLine, dot: dotMesh, lineMat });
@@ -347,10 +375,13 @@ export function setupXRControllers() {
 
     controller.addEventListener('connected', (ev) => {
       controller.userData.handedness = ev.data ? ev.data.handedness : '';
+      controller.userData.gamepad = ev.data?.gamepad ?? null;
     });
 
     controller.addEventListener('disconnected', () => {
       controller.userData.handedness = '';
+      controller.userData.gamepad = null;
+      if (menuPress?.index === i) menuPress = null;
       if (panelGrab?.index === i) endPanelGrab();
       triggerStates[i].held = false;
       triggerStates[i].holdFired = false;
@@ -382,7 +413,9 @@ export function setupXRControllers() {
       st.startTime = performance.now();
       st.holdFired = false;
 
-      if (state.slopeCalibrationActive) {
+      if (tryPressMenuButton(i)) {
+        st.holdFired = true;
+      } else if (state.slopeCalibrationActive) {
         st.holdFired = true;
         const tipPos = new THREE.Vector3();
         grip.getWorldPosition(tipPos);
@@ -393,6 +426,7 @@ export function setupXRControllers() {
     });
 
     controller.addEventListener('selectend', () => {
+      if (menuPress?.index === i) menuPress = null;
       if (panelGrab?.index === i && panelGrab.button === 'select') endPanelGrab();
       const st = triggerStates[i];
       if (!st.held) return;
@@ -457,6 +491,7 @@ export function updateLaserAndHover() {
   const modelLaserActive = presenting && !state.slopeCalibrationActive && state.modelParts.length > 0 && !isModelOnlyView();
   let nextHover = -1;
   let panelHovered = false;
+  const hoveredButtonIds = [];
 
   for (let i = 0; i < 2; i++) {
     const l = lasers[i];
@@ -465,11 +500,17 @@ export function updateLaserAndHover() {
     if (presenting) {
       aimRayFromController(i);
       if (panelGrab?.index === i) panelDistance = panelGrab.distance;
-      else panelDistance = findPanelHit()?.distance ?? null;
+      else {
+        const panelHit = findPanelHit();
+        const buttonId = getButtonAtHit(panelHit)?.id ?? null;
+        panelDistance = panelHit?.distance ?? null;
+        if (buttonId) hoveredButtonIds.push(buttonId);
+        else if (panelHit) panelHovered = true;
+        if (menuPress?.index === i) updateMenuPress(buttonId);
+      }
     }
     const showsModelLaser = modelLaserActive && i === activeLaserIdx;
-    if (panelDistance !== null) panelHovered = true;
-    else if (showsModelLaser) modelHit = findModelHit();
+    if (panelDistance === null && showsModelLaser) modelHit = findModelHit();
 
     l.line.visible = panelDistance !== null || showsModelLaser;
     l.dot.visible = panelDistance !== null || modelHit !== null;
@@ -482,9 +523,11 @@ export function updateLaserAndHover() {
     posAttr.needsUpdate = true;
     l.dot.position.set(0, 0, -dist);
     l.lineMat.opacity = hasTarget ? 0.92 : 0.30;
-    l.lineMat.color.setHex(panelDistance !== null ? 0x7bed9f : (hasTarget ? 0x00d2ff : 0x74b9ff));
+    l.dot.material.color.setHex(panelDistance !== null ? 0xff7a00 : 0x00d2ff);
+    l.lineMat.color.setHex(panelDistance !== null ? 0x2f7bff : (hasTarget ? 0x00d2ff : 0x74b9ff));
     if (modelHit) nextHover = state.modelParts.findIndex(p => p.mesh === modelHit.object);
   }
+  setMenuHover(hoveredButtonIds);
   setPanelHandleState(panelGrab ? 'grabbed' : (panelHovered ? 'hover' : 'idle'));
 
   if (nextHover !== state.hoveredPartIndex) {
@@ -574,7 +617,7 @@ function selectNextFinish() {
   applyFinish(finishKeys[(finishKeys.indexOf(primary.finishKey) + 1) % finishKeys.length]);
 }
 
-// Kurze Vibration als Rückmeldung, auch wenn Legende und Infoleiste ausgeblendet sind
+// Kurze Vibration als Rückmeldung, auch wenn Menü und Infoleiste ausgeblendet sind
 function pulseController(gamepad) {
   gamepad?.hapticActuators?.[0]?.pulse?.(0.6, 80)?.catch?.(() => {});
 }

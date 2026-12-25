@@ -8,10 +8,10 @@ import {
   scene,
   camera,
   renderer,
-  updateEnvironmentRotation,
   updateSunLightPosition,
   applyDesktopBackground,
   applyLightingPreset,
+  setSunAzimuth,
   loadCustomHdri,
   handleResize,
   updateDesktopView
@@ -20,14 +20,14 @@ import {
   initGround,
   isClippingActiveNow,
   groundClipPlane,
-  updateModelGroundPosition,
+  setSinkDepthMeters,
   clearSlopeMarkers,
   updateSlopeVisuals,
   syncSlopeUI,
   resetSlope,
   cancelSlopeCalibration
 } from './ground.js';
-import { updateArPanel, updateArLegend, toggleArLegend } from './hud.js';
+import { updateArPanel, toggleArLegend } from './hud.js';
 import {
   syncUIWithSelectedPart,
   flashSelectedParts,
@@ -244,12 +244,7 @@ document.querySelectorAll('.lightBtn').forEach((btn) => {
 dom.sunAzimuthSlider.addEventListener('input', (e) => {
   const val = parseFloat(e.target.value);
   if (!Number.isFinite(val)) return;
-  state.sunAzimuthDeg = val;
-  if (dom.sunAzimuthVal) {
-    dom.sunAzimuthVal.textContent = `${Math.round(val)}°`;
-  }
-  updateEnvironmentRotation();
-  updateSunLightPosition();
+  setSunAzimuth(val);
 });
 
 dom.desktopSkyBtn.addEventListener('click', () => {
@@ -288,20 +283,14 @@ bindRangeUndo(
   dom.sinkDepthSlider,
   'sinkDragSnapshotSaved',
   'Einbautiefe geändert',
-  (val) => {
-    state.sinkDepthMeters = val * CM_TO_METERS;
-    if (state.plumbLockEnabled) updateModelGroundPosition();
-    syncSlopeUI();
-  }
+  (val) => setSinkDepthMeters(val * CM_TO_METERS)
 );
 
 dom.sinkResetBtn.addEventListener('click', () => {
   if (Math.abs(state.sinkDepthMeters) > 0.0001) {
     pushUndoSnapshot('Einbautiefe auf 0 cm');
-    state.sinkDepthMeters = 0;
     state.sinkDragSnapshotSaved = false;
-    if (state.plumbLockEnabled) updateModelGroundPosition();
-    syncSlopeUI();
+    setSinkDepthMeters(0);
   }
 });
 
@@ -598,7 +587,6 @@ setPartsFromGeometries([{
 syncDesktopSkyButton();
 syncSlopeUI();
 updateCustomerHeader();
-updateArLegend();
 updateUndoButton();
 loadStoneLibrary();
 initXRButton();

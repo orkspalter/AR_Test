@@ -6,7 +6,7 @@ import { CM_TO_METERS, MAX_SEPARATE_PARTS, drawRoundedRect } from './config.js';
 import { state, dom, getTargetParts, getPrimaryPart } from './state.js';
 import { scene, modelGroup, pivotGroup, dimFrameGroup, releaseModelGrab, setModelUpright } from './scene.js';
 import { applyClippingStateToMaterials, updateModelGroundPosition, updateSlopeVisuals } from './ground.js';
-import { updateArHud, updateArLegend } from './hud.js';
+import { updateArHud } from './hud.js';
 import { createBaseStoneMaterial, updateMetricUVsForPart } from './materials.js';
 import { clearUndoHistory } from './project.js';
 import { clearAllInscriptionMeshes, pruneUnusedAssets } from './inscription.js';
@@ -231,15 +231,11 @@ export function updateFloorAlignment() {
   updateArHud();
 }
 
-export function selectNextPart() {
-  if (state.modelParts.length <= 1) return;
-  if (state.selectedPartIndex === -1) {
-    state.selectedPartIndex = 0;
-  } else if (state.selectedPartIndex < state.modelParts.length - 1) {
-    state.selectedPartIndex++;
-  } else {
-    state.selectedPartIndex = -1;
-  }
+// Reihenfolge: Bauteil 1 … n, dann „Alle Bauteile“ (-1)
+export function selectNextPart(step = 1) {
+  const count = state.modelParts.length;
+  if (count <= 1) return;
+  state.selectedPartIndex = (state.selectedPartIndex + 1 + step + count + 1) % (count + 1) - 1;
   syncUIWithSelectedPart();
   flashSelectedParts();
 }
@@ -257,7 +253,6 @@ export function setPlumbLock(enabled) {
     setModelUpright();
     updateModelGroundPosition();
   }
-  if (state.arLegendVisible) updateArLegend();
   if (state.modelParts.length > 0) updateArHud();
 }
 
