@@ -9,6 +9,7 @@ import { applyClippingStateToMaterials, updateModelGroundPosition, updateSlopeVi
 import { updateArHud, updateArLegend } from './hud.js';
 import { createBaseStoneMaterial, updateMetricUVsForPart } from './materials.js';
 import { clearUndoHistory } from './project.js';
+import { clearAllInscriptionMeshes, pruneUnusedAssets } from './inscription.js';
 
 const stlLoader = new STLLoader();
 const gltfLoader = new GLTFLoader();
@@ -272,7 +273,24 @@ export function setDimFrameVisible(visible) {
   if (state.modelParts.length > 0) updateArHud();
 }
 
+let onModelResetCallback = null;
+
+export function setOnModelResetCallback(fn) {
+  onModelResetCallback = typeof fn === 'function' ? fn : null;
+}
+
 export function setPartsFromGeometries(partSpecs) {
+  // BUG-04: Decal-Meshes vor pivotGroup.clear() disposen, State & Undo-Stack vor GC leeren
+  clearAllInscriptionMeshes();
+  if (Array.isArray(state.inscriptions)) {
+    state.inscriptions.length = 0;
+  } else {
+    state.inscriptions = [];
+  }
+  state.inscriptionPlaceMode = false;
+  clearUndoHistory();
+  pruneUnusedAssets();
+
   const uniqueTextures = new Set();
   state.modelParts.forEach(p => {
     if (p.mesh.geometry) p.mesh.geometry.dispose();
@@ -324,10 +342,10 @@ export function setPartsFromGeometries(partSpecs) {
   });
 
   state.selectedPartIndex = 0;
-  clearUndoHistory();
   applyClippingStateToMaterials(true);
   syncUIWithSelectedPart();
   updateFloorAlignment();
+  onModelResetCallback?.();
 }
 
 export function splitStlIntoConnectedParts(geometry) {

@@ -284,6 +284,9 @@ function resolveTargetPart(item) {
 
 export function pruneUnusedAssets() {
   const used = new Set();
+  if (state.pendingInscriptionAssetId) {
+    used.add(state.pendingInscriptionAssetId);
+  }
   for (const item of state.inscriptions) {
     if (item.assetId) used.add(item.assetId);
   }
@@ -327,7 +330,10 @@ export function serializeInscriptionsForProject() {
 export async function deserializeInscriptionsFromProject(payload) {
   clearAllInscriptionMeshes();
   state.inscriptions = [];
-  if (!payload || !Array.isArray(payload.items)) return;
+  if (!payload || !Array.isArray(payload.items)) {
+    pruneUnusedAssets();
+    return;
+  }
 
   // Assets sicher validieren & laden (nur PNG/WebP)
   const loadedAssets = new Set();
