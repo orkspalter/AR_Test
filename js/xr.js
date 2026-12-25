@@ -51,6 +51,7 @@ import {
 } from './models.js';
 import { setTileSizeMeters, rotateUVGrain, applyFinish, applyLibraryPreset } from './materials.js';
 import { pushUndoSnapshot, undoLastAction } from './project.js';
+import { selectNextVariant } from './variants.js';
 
 const controllers = [];
 const grips = [];
@@ -697,9 +698,10 @@ export function handleXRGamepads(dt) {
   if (rightA && !prevRightA) rotateUVGrain(45);
   if (leftX && !prevLeftX) setDimFrameVisible(!state.dimFrameVisible);
 
-  // Taste Y (Steam Frame: Steuerkreuz oben / links / rechts): kurz = nächstes Material | 0,6 s halten = Rückgängig (Undo)
+  // Taste Y (Steam Frame: Steuerkreuz oben / links / rechts): kurz = nächste Variante, bei nur einer nächstes Material | 0,6 s halten = Rückgängig (Undo)
   updateHoldButton(holdButtons.leftY, leftY, `Halten für Undo (${state.undoStack.length}/${MAX_UNDO_STEPS})...`, () => {
-    if (state.stoneLibrary.length > 0) applyLibraryPreset(state.currentLibIndex + 1);
+    if (state.variants.length > 1) selectNextVariant();
+    else if (state.stoneLibrary.length > 0) applyLibraryPreset(state.currentLibIndex + 1);
   }, undoLastAction);
 
   // Taste B (Steam Frame: auch X und Y): kurz = nächste Bearbeitung | 0,6 s halten = Lotrecht / Frei im Raum

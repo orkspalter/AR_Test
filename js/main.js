@@ -70,6 +70,7 @@ import {
   updateTriggerHoldProgress,
   handleXRGamepads
 } from './xr.js';
+import { selectNextVariant } from './variants.js';
 import {
   INSCRIPTION_STYLES,
   initInscription,
@@ -115,6 +116,20 @@ const bindRangeUndo = (slider, stateFlag, label, onValue) => {
     onValue(val);
   });
   slider.addEventListener('change', () => { state[stateFlag] = false; });
+};
+
+// Speichert die Seite im Browser, damit sie ohne Internet startet (siehe sw.js)
+const enableOfflineUse = async () => {
+  if (!('serviceWorker' in navigator)) return;
+  try {
+    await navigator.serviceWorker.register('./sw.js');
+    await navigator.serviceWorker.ready;
+    navigator.storage?.persist?.(); // bittet den Browser, die Kopie nicht selbst zu löschen
+    dom.offlineInfo.textContent = 'Offline bereit';
+    dom.offlineInfo.hidden = false;
+  } catch (err) {
+    console.warn('Offline-Betrieb nicht verfügbar:', err);
+  }
 };
 
 const syncDesktopSkyButton = () => {
@@ -180,6 +195,7 @@ window.addEventListener('keydown', (e) => {
     undoLastAction();
     return;
   }
+  if (!e.ctrlKey && !e.metaKey && !e.altKey && key === 'v') selectNextVariant();
   if (!e.ctrlKey && !e.metaKey && !e.altKey && key === 'k') {
     if (!state.customerMode && state.inscriptionPlaceMode) {
       setInscriptionPlaceMode(false);
@@ -590,6 +606,7 @@ updateCustomerHeader();
 updateUndoButton();
 loadStoneLibrary();
 initXRButton();
+enableOfflineUse();
 
 window.__viewerStarted = true;
 

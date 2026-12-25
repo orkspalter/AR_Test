@@ -29,6 +29,8 @@ if (renderer.xr.setFramebufferScaleFactor) {
 document.body.appendChild(renderer.domElement);
 
 export const MAX_GPU_TEX = Math.min(4096, renderer.capabilities.maxTextureSize || 4096);
+// Normal- und Roughness-Maps: 2048 px reichen auch aus der Nähe und sparen drei Viertel des Grafikspeichers
+export const MAX_DATA_TEX = Math.min(2048, MAX_GPU_TEX);
 export const MAX_ANISO = renderer.capabilities.getMaxAnisotropy();
 
 export const controls = new OrbitControls(camera, renderer.domElement);
@@ -254,6 +256,7 @@ export function applyLightingPreset(key) {
 
   state.currentLightingKey = key;
   state.customHdrFileName = '';
+  state.customHdrFile = null;
   dom.hdrStatus.textContent = '';
 
   const skyCanvas = createProceduralSkyCanvas(preset, 512, 256);
@@ -292,46 +295,37 @@ export function applyLightingPreset(key) {
   if (state.modelParts.length > 0) updateArHud();
 }
 
-export function loadCustomHdri(file) {
+export async function loadCustomHdri(file) {
   dom.errBox.textContent = '';
   dom.hdrStatus.textContent = `Lade ${file.name}...`;
 
   const objUrl = URL.createObjectURL(file);
-  rgbeLoader.load(
-    objUrl,
-    (hdrTex) => {
-      try {
-        hdrTex.mapping = THREE.EquirectangularReflectionMapping;
-        const newEnvRT = pmremGenerator.fromEquirectangular(hdrTex);
-        hdrTex.dispose();
-        URL.revokeObjectURL(objUrl);
+  let hdrTex = null;
+  try {
+    hdrTex = await rgbeLoader.loadAsync(objUrl);
+    hdrTex.mapping = THREE.EquirectangularReflectionMapping;
+    const newEnvRT = pmremGenerator.fromEquirectangular(hdrTex);
 
-        if (currentEnvRenderTarget) currentEnvRenderTarget.dispose();
-        currentEnvRenderTarget = newEnvRT;
-        state.currentLightingKey = 'custom_hdr';
-        state.customHdrFileName = file.name;
+    if (currentEnvRenderTarget) currentEnvRenderTarget.dispose();
+    currentEnvRenderTarget = newEnvRT;
+    state.currentLightingKey = 'custom_hdr';
+    state.customHdrFileName = file.name;
+    state.customHdrFile = file;
 
-        scene.environment = newEnvRT.texture;
-        scene.environmentIntensity = 0.85;
-        document.querySelectorAll('.lightBtn').forEach(btn => btn.classList.remove('active'));
-        dom.hdrStatus.textContent = `Aktiv: ${file.name}`;
-        updateEnvironmentRotation();
-        applyDesktopBackground();
-        updateArHud();
-      } catch (err) {
-        hdrTex.dispose();
-        URL.revokeObjectURL(objUrl);
-        dom.hdrStatus.textContent = '';
-        dom.errBox.textContent = 'HDRI-Fehler: ' + err.message;
-      }
-    },
-    undefined,
-    () => {
-      URL.revokeObjectURL(objUrl);
-      dom.hdrStatus.textContent = '';
-      dom.errBox.textContent = `HDRI konnte nicht geladen werden: ${file.name}`;
-    }
-  );
+    scene.environment = newEnvRT.texture;
+    scene.environmentIntensity = 0.85;
+    document.querySelectorAll('.lightBtn').forEach(btn => btn.classList.remove('active'));
+    dom.hdrStatus.textContent = `Aktiv: ${file.name}`;
+    updateEnvironmentRotation();
+    applyDesktopBackground();
+    updateArHud();
+  } catch (err) {
+    dom.hdrStatus.textContent = '';
+    dom.errBox.textContent = `HDRI konnte nicht geladen werden: ${file.name} (${err?.message || 'Lesefehler'})`;
+  } finally {
+    hdrTex?.dispose();
+    URL.revokeObjectURL(objUrl);
+  }
 }
 
 // Verschiebt den Bildmittelpunkt in den freien Bereich neben dem Bedienfeld

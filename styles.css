@@ -205,7 +205,8 @@ button.active {
 }
 
 button.finishBtn.active,
-button.libBtn.active {
+button.libBtn.active,
+button.variantBtn.active {
   background: #0b7528;
   border-color: #16a34a;
   color: #ffffff;

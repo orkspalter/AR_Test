@@ -49,6 +49,8 @@ export const dom = Object.freeze({
   wrapMirror: document.getElementById('wrapMirror'),
   plumbLockBtn: document.getElementById('plumbLockBtn'),
   dimFrameBtn: document.getElementById('dimFrameBtn'),
+  variantButtons: document.getElementById('variantButtons'),
+  offlineInfo: document.getElementById('offlineInfo'),
   legendBtn: document.getElementById('legendBtn'),
   bgGreen: document.getElementById('bgGreen'),
   bgBlack: document.getElementById('bgBlack'),
@@ -95,6 +97,9 @@ export const state = {
   highlightTimeout: null,
   loadedModelRaw: null,
   currentModelFileName: '',
+  currentModelFile: null, // Originaldatei, wandert mit in die Projektdatei
+  variants: [], // { name, parts }; parts = null bei der aktiven Variante (siehe variants.js)
+  activeVariant: null,
   dimFrameVisible: true,
   arLegendVisible: false,
   plumbLockEnabled: true,
@@ -104,6 +109,7 @@ export const state = {
   currentLightingKey: 'overcast',
   sunAzimuthDeg: 35,
   customHdrFileName: '',
+  customHdrFile: null,
   vrKeyColor: new THREE.Color(0x00ff00),
   stoneLibrary: [],
   currentLibIndex: -1,

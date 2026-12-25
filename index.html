@@ -33,10 +33,10 @@
     <div class="row row-top expert-only">
       <div class="btn-group btn-group-wide">
         <button type="button" id="customerModeBtn" class="modeBtn" title="Blendet technische Einstellungen für Kundengespräche aus (Taste K)">Kundenmodus</button>
-        <button type="button" id="saveProjectBtn" class="projBtn">Projekt speichern (.projekt.json)</button>
-        <label class="fileBtn" for="loadProjectInput" title="Gespeicherte .projekt.json laden">
+        <button type="button" id="saveProjectBtn" class="projBtn">Projekt speichern</button>
+        <label class="fileBtn" for="loadProjectInput" title="Projektdatei laden (.projekt.zip, ältere .projekt.json)">
           Projekt laden
-          <input type="file" id="loadProjectInput" accept=".json,application/json">
+          <input type="file" id="loadProjectInput" accept=".zip,.json,application/zip,application/json">
         </label>
       </div>
     </div>
@@ -46,6 +46,7 @@
       <button type="button" id="undoBtn" class="undoBtn" disabled title="Letzte Änderung rückgängig machen (Strg+Z oder Steuerkreuz oben 0,6 s halten)">Rückgängig (0/10)</button>
       <button type="button" id="posLockBtn" class="lockBtn" title="Sperrt Grip, Stick-Drehung und Trigger-Reset – Materialwechsel bleibt aktiv">Position: FREI</button>
       <span class="badge expert-only">STL/OBJ: cm, Z oben · GLB: m, Y oben</span>
+      <span id="offlineInfo" class="badge expert-only" role="status" hidden></span>
     </div>
 
     <div class="row expert-only">
@@ -65,6 +66,12 @@
     <div class="row" id="partsRow" role="group" aria-labelledby="partsLabel">
       <span class="label" id="partsLabel"><strong>Bauteil wählen:</strong></span>
       <div id="partsButtons" class="btn-group"></div>
+    </div>
+
+    <!-- Varianten (beide Modi) -->
+    <div class="row" role="group" aria-labelledby="variantsLabel">
+      <span class="label" id="variantsLabel"><strong>Varianten:</strong></span>
+      <div id="variantButtons" class="btn-group"></div>
     </div>
 
     <!-- Materialbibliothek (beide Modi) -->
@@ -223,7 +230,7 @@
 
     <div id="statusLine" role="status" aria-live="polite" aria-atomic="true">Bereit – Modell laden &amp; Material pro Bauteil zuweisen</div>
     <div id="dims">Maße (B×H×T): –</div>
-    <div id="help" class="expert-only">AR/VR: <strong>Trigger</strong> kurz = Laser-Teilwahl (bzw. Bodenpunkt) | <strong>Trigger 0,6 s / 2×</strong> = Reset | <strong>Grip halten</strong> = Verschieben (lotrecht oder frei im Raum) | <strong>L-Stick</strong> = Kachel | <strong>L-Stick-Klick</strong> = AR-Menü &amp; Hilfslinien ein/aus | <strong>Trigger auf Menüknopf</strong> = Knopf drücken | <strong>Freie Menüfläche + Grip / Trigger halten</strong> = Menü verschieben | <strong>R-Stick</strong> = Drehen | <strong>R-Stick-Klick</strong> = Teil | <strong>A</strong> = Maserung | <strong>Y</strong> (auch X / B) kurz = Politur, 0,6 s = Lotrecht / Frei im Raum | <strong>Steuerkreuz unten</strong> = Rahmen | <strong>Steuerkreuz oben / seitlich</strong> kurz = Material, 0,6 s = Undo | <strong>Strg+Z</strong> = Undo | <strong>K</strong> = Kundenmodus</div>
+    <div id="help" class="expert-only">AR/VR: <strong>Trigger</strong> kurz = Laser-Teilwahl (bzw. Bodenpunkt) | <strong>Trigger 0,6 s / 2×</strong> = Reset | <strong>Grip halten</strong> = Verschieben (lotrecht oder frei im Raum) | <strong>L-Stick</strong> = Kachel | <strong>L-Stick-Klick</strong> = AR-Menü &amp; Hilfslinien ein/aus | <strong>Trigger auf Menüknopf</strong> = Knopf drücken | <strong>Freie Menüfläche + Grip / Trigger halten</strong> = Menü verschieben | <strong>R-Stick</strong> = Drehen | <strong>R-Stick-Klick</strong> = Teil | <strong>A</strong> = Maserung | <strong>Y</strong> (auch X / B) kurz = Politur, 0,6 s = Lotrecht / Frei im Raum | <strong>Steuerkreuz unten</strong> = Rahmen | <strong>Steuerkreuz oben / seitlich</strong> kurz = Nächste Variante (bei nur einer: Material), 0,6 s = Undo | <strong>Strg+Z</strong> = Undo | <strong>K</strong> = Kundenmodus | <strong>V</strong> = Nächste Variante</div>
     <div id="errBox" role="alert"></div>
   </div>
 

@@ -12,6 +12,15 @@ import { getSlopeSummaryText, setSinkDepthMeters } from './ground.js';
 import { selectNextPart, setDimFrameVisible } from './models.js';
 import { applyFinish, applyLibraryPreset, rotateUVGrain, setTileSizeMeters } from './materials.js';
 import { pushUndoSnapshot, undoLastAction } from './project.js';
+import {
+  MAX_VARIANTS,
+  addVariant,
+  canAddVariant,
+  deleteActiveVariant,
+  getVariantSummary,
+  isDeleteConfirmPending,
+  selectVariant
+} from './variants.js';
 import { performTriggerReset, setPositionLocked, togglePlacementMode } from './xr.js';
 import { toggleArLegend, updateArHud } from './hud.js';
 
@@ -245,6 +254,7 @@ function drawStepper(index, label, value, id, onStep, { symbols = ['−', '+'], 
 // ==========================================================================
 const PAGES = {
   stone: { title: 'Stein', draw: drawStonePage },
+  variants: { title: 'Varianten', draw: drawVariantsPage },
   placement: { title: 'Aufstellen', draw: drawPlacementPage },
   light: { title: 'Licht', draw: drawLightPage },
   keys: { title: 'Tasten', draw: drawKeysPage }
@@ -277,6 +287,25 @@ function drawStonePage() {
   });
 
   drawButtonRow(4, 'Maserung', [['grain', `${primary.uvRotationDeg}°  –  um 45° drehen`, () => rotateUVGrain(45)]]);
+}
+
+function drawVariantsPage() {
+  state.variants.forEach((variant, i) => {
+    drawButtonRow(i, `Variante ${variant.name}`, [
+      [`variant-${variant.name}`, getVariantSummary(variant), () => selectVariant(variant), { active: variant === state.activeVariant }]
+    ]);
+  });
+  if (canAddVariant()) {
+    drawButtonRow(state.variants.length, '', [['variant-add', '+  Aktuelle Variante kopieren', addVariant]]);
+  }
+  if (state.variants.length > 1) {
+    const confirming = isDeleteConfirmPending();
+    const label = confirming ? 'Wirklich löschen?' : `Variante ${state.activeVariant.name} löschen`;
+    drawButtonRow(MAX_VARIANTS, '', [['variant-delete', label, deleteActiveVariant, { active: confirming }]]);
+  }
+  const tipY = rowY(MAX_VARIANTS + 1);
+  drawText('Stein und Bearbeitung ändern immer die blau markierte Variante.', 40, tipY + 26, { color: panelColors.muted });
+  drawText('Schnell umschalten: linkes Steuerkreuz oben oder seitlich kurz drücken.', 40, tipY + 64, { color: panelColors.muted });
 }
 
 function drawPlacementPage() {
@@ -339,7 +368,7 @@ function drawKeysPage() {
       ['Stick', 'Kachelgröße ändern'],
       ['Stick drücken', 'Menü zeigen / nur Modell'],
       ['Kreuz unten', 'Maßrahmen an / aus'],
-      ['Kreuz oben, seitlich', 'Nächstes Material'],
+      ['Kreuz oben, seitlich', state.variants.length > 1 ? 'Nächste Variante' : 'Nächstes Material'],
       ['… 0,6 s halten', 'Rückgängig']
     ]],
     ['Rechter Controller', [

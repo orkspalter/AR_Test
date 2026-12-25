@@ -185,7 +185,7 @@ export function slugifyFilename(name) {
     .replace(/^-+|-+$/g, '')
     .slice(0, 80)
     .replace(/-+$/g, '');
-  return `${cleaned || 'naturstein-projekt'}.projekt.json`;
+  return `${cleaned || 'naturstein-projekt'}.projekt.zip`;
 }
 
 export function withTimeout(promise, ms) {
