@@ -107,6 +107,11 @@ export function setModelUpright() {
   modelGroup.rotation.set(0, yaw, 0);
 }
 
+// Legende in AR/VR ausgeblendet: nur das Modell zeigen, keine Hilfslinien
+export function isModelOnlyView() {
+  return renderer.xr.isPresenting && !state.arLegendVisible && !state.slopeCalibrationActive;
+}
+
 export function createProceduralSkyCanvas(preset, width = 512, height = 256) {
   const canvas = document.createElement('canvas');
   canvas.width = width;

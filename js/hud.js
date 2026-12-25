@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { FINISH_PRESETS, MAX_UNDO_STEPS, drawRoundedRect } from './config.js';
 import { state, dom, getPrimaryPart } from './state.js';
-import { scene, getActiveLightingLabel } from './scene.js';
+import { scene, renderer, getActiveLightingLabel } from './scene.js';
 import { getSlopeSummaryText } from './ground.js';
-import { getDimensionSummaryCm } from './models.js';
+import { getDimensionSummaryCm, setDimFrameVisible } from './models.js';
 
 const hudCanvas = document.createElement('canvas');
 hudCanvas.width = 1080;
@@ -16,16 +16,13 @@ hudTexture.colorSpace = THREE.SRGBColorSpace;
 const hudMaterial = new THREE.MeshBasicMaterial({
   map: hudTexture,
   transparent: true,
-  depthTest: false,
   depthWrite: false,
   side: THREE.DoubleSide
 });
 
-export const arHudMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.50, 0.148), hudMaterial);
-arHudMesh.position.set(0, -0.215, -0.65);
-arHudMesh.rotation.x = -0.22;
+export const arHudMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.117, 0.331), hudMaterial);
+arHudMesh.position.set(0, -0.51, 0);
 arHudMesh.renderOrder = 999;
-arHudMesh.frustumCulled = false;
 
 const legendCanvas = document.createElement('canvas');
 legendCanvas.width = 1160;
@@ -38,37 +35,74 @@ legendTexture.colorSpace = THREE.SRGBColorSpace;
 const legendMaterial = new THREE.MeshBasicMaterial({
   map: legendTexture,
   transparent: true,
-  depthTest: false,
   depthWrite: false,
   side: THREE.DoubleSide
 });
 
-export const arLegendMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.405), legendMaterial);
-arLegendMesh.position.set(0, 0.055, -0.66);
-arLegendMesh.rotation.x = -0.04;
+export const arLegendMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.20, 0.869), legendMaterial);
+arLegendMesh.position.set(0, 0.12, 0);
 arLegendMesh.renderOrder = 1000;
-arLegendMesh.frustumCulled = false;
 arLegendMesh.visible = state.arLegendVisible;
 
-let hudAttachedToCamera = null;
+// Legende und Infoleiste stehen als gemeinsame Tafel fest im Raum: links neben der Blickrichtung,
+// damit sie weder zu nah am Auge ist noch vor dem Modell hängt.
+const PANEL_DISTANCE_M = 1.7;
+const PANEL_SIDE_ANGLE = THREE.MathUtils.degToRad(30);
+const PANEL_BELOW_EYES_M = 0.1;
+const UP_AXIS = new THREE.Vector3(0, 1, 0);
 
-export function attachHudToCamera(xrCam) {
-  if (hudAttachedToCamera === xrCam) return;
-  detachHudFromCamera();
-  scene.add(xrCam);
-  xrCam.add(arHudMesh);
-  xrCam.add(arLegendMesh);
-  hudAttachedToCamera = xrCam;
-  updateArHud();
-  if (state.arLegendVisible) updateArLegend();
+export const arPanelGroup = new THREE.Group();
+arPanelGroup.add(arLegendMesh, arHudMesh);
+arPanelGroup.visible = false;
+let dimFrameHiddenByLegend = false;
+
+function placeArPanel(xrCam) {
+  const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(xrCam.quaternion);
+  dir.y = 0;
+  if (dir.lengthSq() < 1e-5) dir.set(0, 0, -1);
+  dir.normalize().applyAxisAngle(UP_AXIS, PANEL_SIDE_ANGLE);
+
+  arPanelGroup.position.copy(xrCam.position).addScaledVector(dir, PANEL_DISTANCE_M);
+  arPanelGroup.position.y -= PANEL_BELOW_EYES_M;
+  arPanelGroup.lookAt(xrCam.position.x, arPanelGroup.position.y, xrCam.position.z);
 }
 
-export function detachHudFromCamera() {
-  if (!hudAttachedToCamera) return;
-  hudAttachedToCamera.remove(arHudMesh);
-  hudAttachedToCamera.remove(arLegendMesh);
-  scene.remove(hudAttachedToCamera);
-  hudAttachedToCamera = null;
+// Pro XR-Frame: Tafel beim Einblenden vor dem Nutzer platzieren. Während der Gefällemessung
+// bleibt die Infoleiste auch ohne Legende sichtbar, sonst fehlt die Anleitung.
+export function updateArPanel(xrCam) {
+  if (arPanelGroup.parent !== scene) scene.add(arPanelGroup);
+  const show = state.arLegendVisible || state.slopeCalibrationActive;
+  if (show && !arPanelGroup.visible) {
+    placeArPanel(xrCam);
+    updateArHud();
+  }
+  arPanelGroup.visible = show;
+  arLegendMesh.visible = state.arLegendVisible;
+}
+
+export function repositionArPanel(xrCam) {
+  if (arPanelGroup.visible) placeArPanel(xrCam);
+}
+
+function restoreDimFrame() {
+  if (dimFrameHiddenByLegend && !state.dimFrameVisible) setDimFrameVisible(true);
+  dimFrameHiddenByLegend = false;
+}
+
+function hideDimFrame() {
+  if (!state.dimFrameVisible) return;
+  dimFrameHiddenByLegend = true;
+  setDimFrameVisible(false);
+}
+
+// Sitzungsstart ohne Legende: gleich nur das Modell zeigen
+export function beginArPanel() {
+  if (!state.arLegendVisible) hideDimFrame();
+}
+
+export function endArPanel() {
+  arPanelGroup.visible = false;
+  restoreDimFrame();
 }
 
 export function updateArLegend() {
@@ -134,13 +168,13 @@ export function updateArLegend() {
   let nextY = 112;
   nextY = drawSection('LINKER CONTROLLER', '#70a1ff', [
     ['L-Stick (Hoch / Runter)', 'Kachelgröße 1:1 stufenlos anpassen (10 – 200 cm)'],
-    ['L-Klick (Stick drücken)', 'Diese Steuerungs-Legende AN / AUS schalten'],
+    ['L-Klick (Stick drücken)', 'Alles ausblenden (nur Modell) / wieder einblenden'],
     ['Steuerkreuz unten', 'Blauen 3D-Maßrahmen (B × H × T) AN / AUS'],
     ['Steuerkreuz oben / seitlich', 'Kurz: Nächstes Material | 0,6 s halten: Rückgängig (Undo)']
   ], nextY);
 
   nextY = drawSection('RECHTER CONTROLLER', '#ffa502', [
-    ['Laserstrahl + Trigger kurz', 'Anvisiertes Bauteil direkt auswählen'],
+    ['Laserstrahl + Trigger kurz', 'Anvisiertes Bauteil auswählen (nur bei sichtbarer Legende)'],
     ['R-Stick (Links / Rechts)', 'Modell drehen (gesperrt, wenn Position GESPERRT)'],
     ['R-Stick (Hoch / Runter)', 'Modell neigen (nur bei Lotrecht: AUS & Position: FREI)'],
     ['R-Klick (Stick drücken)', 'Aktives Bauteil der Reihe nach wechseln'],
@@ -168,8 +202,12 @@ export function toggleArLegend() {
   state.arLegendVisible = !state.arLegendVisible;
   dom.legendBtn.classList.toggle('active', state.arLegendVisible);
   dom.legendBtn.textContent = `AR-Legende: ${state.arLegendVisible ? 'AN' : 'AUS'}`;
-  arLegendMesh.visible = state.arLegendVisible;
-  if (state.arLegendVisible) updateArLegend();
+  if (state.arLegendVisible) {
+    restoreDimFrame();
+    updateArLegend();
+  } else if (renderer.xr.isPresenting) {
+    hideDimFrame();
+  }
   updateArHud();
 }
 
@@ -252,7 +290,7 @@ export function updateArHud() {
     ctx.fillStyle = '#00d2ff';
     const laserInfo = (state.hoveredPartIndex >= 0 && state.modelParts[state.hoveredPartIndex])
       ? `Laser: ${state.modelParts[state.hoveredPartIndex].name}`
-      : `L-Klick: Legende (${state.arLegendVisible ? 'AN' : 'AUS'})`;
+      : `L-Klick: ${state.arLegendVisible ? 'Alles ausblenden' : 'Legende zeigen'}`;
     ctx.fillText(laserInfo, 30, 250);
 
     ctx.fillStyle = '#a4b0be';

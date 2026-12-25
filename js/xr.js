@@ -17,7 +17,8 @@ import {
   updateSunLightPosition,
   handleResize,
   releaseModelGrab,
-  setModelUpright
+  setModelUpright,
+  isModelOnlyView
 } from './scene.js';
 import {
   isClippingActiveNow,
@@ -27,7 +28,7 @@ import {
   updateSlopeVisuals,
   recordSlopePoint
 } from './ground.js';
-import { updateArHud, updateArLegend, toggleArLegend, detachHudFromCamera } from './hud.js';
+import { updateArHud, updateArLegend, toggleArLegend, repositionArPanel, beginArPanel, endArPanel } from './hud.js';
 import {
   refreshPartEmissive,
   flashSelectedParts,
@@ -124,6 +125,7 @@ export async function startXRSession() {
       renderer.setClearAlpha(1);
     }
     await renderer.xr.setSession(session);
+    beginArPanel();
     session.addEventListener('end', () => {
       applyDesktopBackground();
       handleResize();
@@ -135,7 +137,7 @@ export async function startXRSession() {
       leftYHoldStartTime = 0;
       leftYHoldFired = false;
       triggerStates.forEach(st => { st.held = false; st.holdFired = false; });
-      detachHudFromCamera();
+      endArPanel();
       if (state.grabbedBy !== null) {
         releaseModelGrab();
       }
@@ -187,6 +189,7 @@ function performTriggerReset() {
   modelGroup.rotation.set(0, yaw, 0);
   updateSlopeVisuals();
   updateSunLightPosition();
+  repositionArPanel(xrCam);
   dom.statusLine.textContent = 'Modell 1,2 m vor dir auf dem Boden abgesetzt.';
   updateArHud();
 }
@@ -344,7 +347,7 @@ export function updateLaserAndHover() {
   let nextHover = -1;
   for (let i = 0; i < 2; i++) {
     const l = lasers[i];
-    if (!presenting || i !== activeLaserIdx || state.slopeCalibrationActive || state.modelParts.length === 0) {
+    if (!presenting || i !== activeLaserIdx || state.slopeCalibrationActive || state.modelParts.length === 0 || isModelOnlyView()) {
       l.line.visible = false;
       l.dot.visible = false;
       continue;

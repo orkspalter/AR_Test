@@ -27,7 +27,7 @@ import {
   resetSlope,
   cancelSlopeCalibration
 } from './ground.js';
-import { attachHudToCamera, updateArLegend, toggleArLegend } from './hud.js';
+import { updateArPanel, updateArLegend, toggleArLegend } from './hud.js';
 import {
   syncUIWithSelectedPart,
   flashSelectedParts,
@@ -619,7 +619,7 @@ renderer.setAnimationLoop(() => {
   updateTriggerHoldProgress();
 
   if (renderer.xr.isPresenting) {
-    attachHudToCamera(renderer.xr.getCamera());
+    updateArPanel(renderer.xr.getCamera());
   }
 
   handleXRGamepads(dt);

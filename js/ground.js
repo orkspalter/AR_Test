@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { WORLD_Z_AXIS, clamp01 } from './config.js';
 import { state, dom } from './state.js';
-import { scene, shadowPlane, modelGroup, getModelWorldPosition } from './scene.js';
+import { scene, shadowPlane, modelGroup, getModelWorldPosition, isModelOnlyView } from './scene.js';
 import { updateArHud, updateArLegend } from './hud.js';
 import { pushUndoSnapshot } from './project.js';
 import { syncInscriptionClipping } from './inscription.js';
@@ -130,7 +130,9 @@ export function updateSlopeVisuals() {
   shadowPlane.position.set(gx, gy, gz).addScaledVector(state.groundNormal, 0.0015);
   shadowPlane.quaternion.setFromUnitVectors(WORLD_Z_AXIS, state.groundNormal);
 
-  const showRefPlane = state.slopeActive || state.sinkDepthMeters > 0.001;
+  const hideHelpers = isModelOnlyView();
+  slopeMarkersGroup.visible = !hideHelpers;
+  const showRefPlane = !hideHelpers && (state.slopeActive || state.sinkDepthMeters > 0.001);
   slopeGridMesh.visible = showRefPlane;
   if (showRefPlane) {
     slopeGridMesh.position.set(gx, gy, gz).addScaledVector(state.groundNormal, 0.002);
