@@ -253,7 +253,7 @@ export function saveProjectFile() {
     modelInfo: {
       fileName: state.currentModelFileName,
       type: state.loadedModelRaw ? state.loadedModelRaw.type : 'default',
-      cadZUp: true,
+      cadZUp: !state.loadedModelRaw?.isGltf,
       dimensionsCm: {
         x: Math.round(dims.x * 10) / 10,
         y: Math.round(dims.y * 10) / 10,
@@ -360,8 +360,10 @@ export async function loadProjectFromFile(file) {
   dom.projectNoteInput.value = typeof data.customerNote === 'string' ? data.customerNote : '';
   updateCustomerHeader();
 
-  if (data.modelInfo && data.modelInfo.cadZUp === false) {
-    warnings.push('Hinweis: CAD-Achse ist in dieser Version fest auf Z-Oben eingestellt.');
+  // Ältere Projekte: GLB/GLTF wurde damals als cm/Z-Oben gelesen, gespeicherte Anker passen nicht mehr
+  const isGltfProject = /\.(glb|gltf)$/i.test(data.modelInfo?.fileName ?? '');
+  if (isGltfProject && data.modelInfo.cadZUp !== false) {
+    warnings.push('Projekt stammt aus einer älteren Version: GLB/GLTF wird jetzt in Metern mit Y-Oben geladen. Bitte Lage und Inschriften prüfen.');
   }
 
   if (data.modelInfo && data.modelInfo.fileName && data.modelInfo.fileName !== state.currentModelFileName) {
