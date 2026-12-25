@@ -86,7 +86,7 @@ export function updateUndoButton() {
   dom.undoBtn.textContent = `Rückgängig (${count}/${MAX_UNDO_STEPS})`;
   if (count > 0) {
     const last = state.undoStack[count - 1];
-    dom.undoBtn.title = `Rückgängig: ${last.label} (Strg+Z oder Y 0,6 s halten)`;
+    dom.undoBtn.title = `Rückgängig: ${last.label} (Strg+Z oder Steuerkreuz oben 0,6 s halten)`;
   } else {
     dom.undoBtn.title = 'Keine Aktion zum Rückgängigmachen';
   }

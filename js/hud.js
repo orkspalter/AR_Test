@@ -135,8 +135,8 @@ export function updateArLegend() {
   nextY = drawSection('LINKER CONTROLLER', '#70a1ff', [
     ['L-Stick (Hoch / Runter)', 'Kachelgröße 1:1 stufenlos anpassen (10 – 200 cm)'],
     ['L-Klick (Stick drücken)', 'Diese Steuerungs-Legende AN / AUS schalten'],
-    ['Taste X', 'Blauen 3D-Maßrahmen (B × H × T) AN / AUS'],
-    ['Taste Y (kurz / 0,6 s)', 'Kurz: Nächstes Material | 0,6 s halten: Rückgängig (Undo)']
+    ['Steuerkreuz unten', 'Blauen 3D-Maßrahmen (B × H × T) AN / AUS'],
+    ['Steuerkreuz oben / seitlich', 'Kurz: Nächstes Material | 0,6 s halten: Rückgängig (Undo)']
   ], nextY);
 
   nextY = drawSection('RECHTER CONTROLLER', '#ffa502', [
@@ -145,7 +145,7 @@ export function updateArLegend() {
     ['R-Stick (Hoch / Runter)', 'Modell neigen (nur bei Lotrecht: AUS & Position: FREI)'],
     ['R-Klick (Stick drücken)', 'Aktives Bauteil der Reihe nach wechseln'],
     ['Taste A', 'Maserung (UV-Ausrichtung) um +45° drehen'],
-    ['Taste B', 'Bearbeitung: Poliert → Satiniert → Spaltrau → PBR 1:1']
+    ['Taste B (auch X / Y)', 'Bearbeitung: Poliert → Satiniert → Spaltrau → PBR 1:1']
   ], nextY);
 
   const gripText = state.positionLocked
@@ -256,7 +256,7 @@ export function updateArHud() {
     ctx.fillText(laserInfo, 30, 250);
 
     ctx.fillStyle = '#a4b0be';
-    ctx.fillText('|  Trigger: Klick=Teil / 0,6s=Reset  |  Y (0,6s): Undo  |  A: Maserung  |  B: Politur', 300, 250);
+    ctx.fillText('|  Trigger: Klick=Teil / 0,6s=Reset  |  Kreuz oben (0,6s): Undo  |  A: Maserung  |  B: Politur', 300, 250);
   }
 
   hudTexture.needsUpdate = true;

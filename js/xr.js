@@ -424,6 +424,9 @@ export function updateTriggerHoldProgress() {
   }
 }
 
+// Tastennummern nach Oculus-Touch-Profil: links 4 = X, 5 = Y; rechts 4 = A, 5 = B.
+// Die Steam Frame meldet sich laut Valve als Touch-Controller. Dort liegt links X auf Steuerkreuz unten
+// und Y auf Steuerkreuz oben/links/rechts; rechts lösen X, Y und B alle Taste 5 aus.
 export function handleXRGamepads(dt) {
   const session = renderer.xr.getSession();
   if (!session) return;
@@ -495,7 +498,7 @@ export function handleXRGamepads(dt) {
   }
   if (leftX && !prevLeftX) setDimFrameVisible(!state.dimFrameVisible);
 
-  // Taste Y: kurz = nächstes Material | 0,6 s halten = Rückgängig (Undo)
+  // Taste Y (Steam Frame: Steuerkreuz oben / links / rechts): kurz = nächstes Material | 0,6 s halten = Rückgängig (Undo)
   const now = performance.now();
   if (leftY && !prevLeftY) {
     leftYHoldStartTime = now;
