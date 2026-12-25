@@ -105,9 +105,18 @@ export const arMenuMesh = new THREE.Mesh(
 arMenuMesh.position.set(0, 0.12, 0);
 arMenuMesh.renderOrder = 1000;
 
-const logo = new Image();
-logo.addEventListener('load', invalidateArMenu);
-logo.src = './assets/logo.png';
+function loadLogo(src) {
+  const img = new Image();
+  img.addEventListener('load', invalidateArMenu);
+  img.src = src;
+  return img;
+}
+
+// Dunkle Fassung: weiße Schrift auf transparentem Grund, Bildzeichen im Original-Blau
+const LOGOS = {
+  light: loadLogo('./assets/logo.png'),
+  dark: loadLogo('./assets/logo-dark.png')
+};
 
 // ==========================================================================
 // 2. Zustand
@@ -384,14 +393,10 @@ function drawMenu() {
   drawRoundedRect(ctx, 4, 4, MENU_WIDTH - 8, MENU_HEIGHT - 8, 28);
   ctx.stroke();
 
+  const logo = LOGOS[currentTheme];
   if (logo.complete && logo.naturalWidth > 0) {
     const logoHeight = 104;
-    const logoWidth = logoHeight * logo.naturalWidth / logo.naturalHeight;
-    // Schwarze und blaue Logo-Schrift braucht auch im Dunkelmodus einen weißen Grund
-    ctx.fillStyle = '#ffffff';
-    drawRoundedRect(ctx, 20, 9, logoWidth + 24, logoHeight + 18, 12);
-    ctx.fill();
-    ctx.drawImage(logo, 30, 18, logoWidth, logoHeight);
+    ctx.drawImage(logo, 30, 18, logoHeight * logo.naturalWidth / logo.naturalHeight, logoHeight);
   }
   const undoCount = state.undoStack.length;
   addButton('undo', `Rückgängig (${undoCount}/${MAX_UNDO_STEPS})`, 620, 30, 290, 78, undoLastAction, { enabled: undoCount > 0 });
