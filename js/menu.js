@@ -13,22 +13,66 @@ import { selectNextPart, setDimFrameVisible } from './models.js';
 import { applyFinish, applyLibraryPreset, rotateUVGrain, setTileSizeMeters } from './materials.js';
 import { pushUndoSnapshot, undoLastAction } from './project.js';
 import { performTriggerReset, setPositionLocked, togglePlacementMode } from './xr.js';
-import { toggleArLegend } from './hud.js';
+import { toggleArLegend, updateArHud } from './hud.js';
 
 // ==========================================================================
 // 1. Tafel, Farben & Logo
 // ==========================================================================
-export const PANEL_COLORS = {
-  brand: '#04378b',
-  brandSoft: '#dbe6f8',
-  background: '#f3f5f8',
-  surface: '#ffffff',
-  border: '#c3ccd9',
-  text: '#1c2430',
-  muted: '#5b6675',
-  disabled: '#a3acb8',
-  warning: '#b3261e'
+// brand = Füllung aktiver Knöpfe, accent = blaue Schrift und Rahmen
+const THEMES = {
+  light: {
+    brand: '#04378b',
+    accent: '#04378b',
+    hover: '#dbe6f8',
+    background: '#f3f5f8',
+    header: '#ffffff',
+    surface: '#ffffff',
+    onBrand: '#ffffff',
+    border: '#c3ccd9',
+    text: '#1c2430',
+    muted: '#5b6675',
+    disabled: '#a3acb8',
+    warning: '#b3261e',
+    progress: '#8fb4f0'
+  },
+  dark: {
+    brand: '#2861c4',
+    accent: '#a9c8ff',
+    hover: '#2b3a55',
+    background: '#141922',
+    header: '#1b222e',
+    surface: '#222b39',
+    onBrand: '#ffffff',
+    border: '#46536a',
+    text: '#eef2f8',
+    muted: '#a5b0c0',
+    disabled: '#667286',
+    warning: '#ff9a8f',
+    progress: '#2861c4'
+  }
 };
+const THEME_STORAGE_KEY = 'arMenuTheme';
+
+// Der Speicher kann im Browser gesperrt sein; dann gilt die Wahl nur bis zum Neuladen
+function loadTheme() {
+  try {
+    return localStorage.getItem(THEME_STORAGE_KEY) === 'dark' ? 'dark' : 'light';
+  } catch {
+    return 'light';
+  }
+}
+
+let currentTheme = loadTheme();
+export let panelColors = THEMES[currentTheme];
+
+function setTheme(key) {
+  currentTheme = key;
+  panelColors = THEMES[key];
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, key);
+  } catch { /* siehe loadTheme */ }
+  updateArHud();
+}
 
 const MENU_WIDTH = 1200;
 const MENU_HEIGHT = 900;
@@ -112,7 +156,7 @@ export function pressMenuButton(id, isRepeat = false) {
 // ==========================================================================
 // 3. Zeichen-Bausteine
 // ==========================================================================
-function drawText(text, x, y, { font = '26px sans-serif', color = PANEL_COLORS.text, align = 'left', maxWidth } = {}) {
+function drawText(text, x, y, { font = '26px sans-serif', color = panelColors.text, align = 'left', maxWidth } = {}) {
   ctx.font = font;
   ctx.fillStyle = color;
   ctx.textAlign = align;
@@ -126,21 +170,21 @@ function drawText(text, x, y, { font = '26px sans-serif', color = PANEL_COLORS.t
 
 function addButton(id, label, x, y, w, h, onPress, { active = false, enabled = true, repeat = false, big = false } = {}) {
   const hovered = enabled && hoveredIds.includes(id);
-  ctx.fillStyle = active ? PANEL_COLORS.brand : (hovered ? PANEL_COLORS.brandSoft : PANEL_COLORS.surface);
-  ctx.strokeStyle = hovered || active ? PANEL_COLORS.brand : PANEL_COLORS.border;
+  ctx.fillStyle = active ? panelColors.brand : (hovered ? panelColors.hover : panelColors.surface);
+  ctx.strokeStyle = hovered || active ? panelColors.accent : panelColors.border;
   ctx.lineWidth = hovered ? 5 : 2;
   drawRoundedRect(ctx, x, y, w, h, 14);
   ctx.fill();
   ctx.stroke();
   if (hovered && active) {
-    ctx.strokeStyle = PANEL_COLORS.surface;
+    ctx.strokeStyle = panelColors.onBrand;
     ctx.lineWidth = 3;
     drawRoundedRect(ctx, x + 6, y + 6, w - 12, h - 12, 10);
     ctx.stroke();
   }
   drawText(label, x + w / 2, y + h / 2 + 1, {
     font: `bold ${big ? 44 : 25}px sans-serif`,
-    color: active ? PANEL_COLORS.surface : (enabled ? PANEL_COLORS.brand : PANEL_COLORS.disabled),
+    color: active ? panelColors.onBrand : (enabled ? panelColors.accent : panelColors.disabled),
     align: 'center',
     maxWidth: w - 20
   });
@@ -180,7 +224,7 @@ function drawStepper(index, label, value, id, onStep, { symbols = ['−', '+'], 
   addButton(`${id}-plus`, symbols[1], ROW_X + width - side, y, side, ROW_H, isRepeat => onStep(1, isRepeat), { enabled, repeat, big: true });
   drawText(value, ROW_X + width / 2, y + ROW_H / 2, {
     font: 'bold 29px sans-serif',
-    color: enabled ? PANEL_COLORS.text : PANEL_COLORS.muted,
+    color: enabled ? panelColors.text : panelColors.muted,
     align: 'center',
     maxWidth: width - 2 * side - 30
   });
@@ -269,8 +313,12 @@ function drawLightPage() {
   drawStepper(1, 'Sonnenrichtung', `${Math.round(state.sunAzimuthDeg)}°`, 'sun', step => {
     setSunAzimuth((state.sunAzimuthDeg + step * SUN_STEP_DEG + 360) % 360);
   });
-  drawText('Tipp: Sonnenrichtung so drehen, dass der Schatten des Modells', 40, rowY(2) + 26, { color: PANEL_COLORS.muted });
-  drawText('in dieselbe Richtung fällt wie die echten Schatten vor Ort.', 40, rowY(2) + 64, { color: PANEL_COLORS.muted });
+  drawButtonRow(2, 'Menüfarbe', [
+    ['theme-light', 'Hell', () => setTheme('light'), { active: currentTheme === 'light' }],
+    ['theme-dark', 'Dunkel', () => setTheme('dark'), { active: currentTheme === 'dark' }]
+  ]);
+  drawText('Tipp: Sonnenrichtung so drehen, dass der Schatten des Modells', 40, rowY(3) + 26, { color: panelColors.muted });
+  drawText('in dieselbe Richtung fällt wie die echten Schatten vor Ort.', 40, rowY(3) + 64, { color: panelColors.muted });
 }
 
 function drawKeysPage() {
@@ -295,14 +343,14 @@ function drawKeysPage() {
   ];
   columns.forEach(([title, rows], column) => {
     const x = 40 + column * 575;
-    drawText(title, x, 262, { font: 'bold 27px sans-serif', color: PANEL_COLORS.brand });
+    drawText(title, x, 262, { font: 'bold 27px sans-serif', color: panelColors.accent });
     rows.forEach(([key, text], i) => {
       drawText(key, x, 312 + i * 44, { font: 'bold 21px sans-serif' });
       drawText(text, x + 225, 312 + i * 44, { font: '21px sans-serif', maxWidth: 325 });
     });
   });
 
-  drawText('Beide Controller', 40, 562, { font: 'bold 27px sans-serif', color: PANEL_COLORS.brand });
+  drawText('Beide Controller', 40, 562, { font: 'bold 27px sans-serif', color: panelColors.accent });
   [
     ['Grip halten', gripText],
     ['Trigger auf Menüknopf', 'Knopf drücken, + / − gehalten läuft weiter'],
@@ -326,19 +374,24 @@ function drawMenu() {
   ctx.save();
   drawRoundedRect(ctx, 4, 4, MENU_WIDTH - 8, MENU_HEIGHT - 8, 28);
   ctx.clip();
-  ctx.fillStyle = PANEL_COLORS.background;
+  ctx.fillStyle = panelColors.background;
   ctx.fillRect(0, 0, MENU_WIDTH, MENU_HEIGHT);
-  ctx.fillStyle = PANEL_COLORS.surface;
+  ctx.fillStyle = panelColors.header;
   ctx.fillRect(0, 0, MENU_WIDTH, 134);
   ctx.restore();
-  ctx.strokeStyle = PANEL_COLORS.border;
+  ctx.strokeStyle = panelColors.border;
   ctx.lineWidth = 3;
   drawRoundedRect(ctx, 4, 4, MENU_WIDTH - 8, MENU_HEIGHT - 8, 28);
   ctx.stroke();
 
   if (logo.complete && logo.naturalWidth > 0) {
     const logoHeight = 104;
-    ctx.drawImage(logo, 30, 18, logoHeight * logo.naturalWidth / logo.naturalHeight, logoHeight);
+    const logoWidth = logoHeight * logo.naturalWidth / logo.naturalHeight;
+    // Schwarze und blaue Logo-Schrift braucht auch im Dunkelmodus einen weißen Grund
+    ctx.fillStyle = '#ffffff';
+    drawRoundedRect(ctx, 20, 9, logoWidth + 24, logoHeight + 18, 12);
+    ctx.fill();
+    ctx.drawImage(logo, 30, 18, logoWidth, logoHeight);
   }
   const undoCount = state.undoStack.length;
   addButton('undo', `Rückgängig (${undoCount}/${MAX_UNDO_STEPS})`, 620, 30, 290, 78, undoLastAction, { enabled: undoCount > 0 });

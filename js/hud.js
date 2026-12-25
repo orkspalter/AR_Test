@@ -4,7 +4,7 @@ import { state, dom, getPrimaryPart } from './state.js';
 import { scene, renderer, getActiveLightingLabel } from './scene.js';
 import { getSlopeSummaryText } from './ground.js';
 import { getDimensionSummaryCm, setDimFrameVisible } from './models.js';
-import { PANEL_COLORS, arMenuMesh, createPanelMaterial, invalidateArMenu, refreshArMenu } from './menu.js';
+import { panelColors, arMenuMesh, createPanelMaterial, invalidateArMenu, refreshArMenu } from './menu.js';
 
 const hudCanvas = document.createElement('canvas');
 hudCanvas.width = 1080;
@@ -155,8 +155,8 @@ export function updateArHud() {
 
   ctx.clearRect(0, 0, w, h);
 
-  ctx.fillStyle = PANEL_COLORS.background;
-  ctx.strokeStyle = state.positionLocked ? PANEL_COLORS.warning : PANEL_COLORS.border;
+  ctx.fillStyle = panelColors.background;
+  ctx.strokeStyle = state.positionLocked ? panelColors.warning : panelColors.border;
   ctx.lineWidth = 3;
   drawRoundedRect(ctx, 6, 6, w - 12, h - 12, 22);
   ctx.fill();
@@ -173,7 +173,7 @@ export function updateArHud() {
   const sinkCmStr = (state.sinkDepthMeters * 100).toFixed(1).replace('.', ',');
 
   ctx.font = 'bold 29px sans-serif';
-  ctx.fillStyle = PANEL_COLORS.brand;
+  ctx.fillStyle = panelColors.accent;
   ctx.fillText(`Teil: ${partLabel}`, 30, 50);
 
   ctx.fillText(`Kachel: ${tileCm} cm`, 495, 50);
@@ -181,7 +181,7 @@ export function updateArHud() {
   ctx.fillText(`Politur: ${finishStr}`, 765, 50);
 
   ctx.font = '24px sans-serif';
-  ctx.fillStyle = PANEL_COLORS.text;
+  ctx.fillStyle = panelColors.text;
   ctx.fillText(`B×H×T: ${dimsStr}`, 30, 100);
 
   ctx.fillText(`Maserung: ${primary.uvRotationDeg}°`, 495, 100);
@@ -193,38 +193,38 @@ export function updateArHud() {
   ctx.fillText(`Material: ${shortMat}`, 30, 148);
 
   ctx.font = '22px sans-serif';
-  ctx.fillStyle = state.positionLocked ? PANEL_COLORS.warning : PANEL_COLORS.text;
+  ctx.fillStyle = state.positionLocked ? panelColors.warning : panelColors.text;
   const posText = state.positionLocked ? 'GESPERRT' : (state.plumbLockEnabled ? 'Lotrecht' : 'Frei im Raum');
   ctx.fillText(`Pos: ${posText}`, 30, 198);
 
-  ctx.fillStyle = PANEL_COLORS.text;
+  ctx.fillStyle = panelColors.text;
   ctx.fillText(`Absenk: ${sinkCmStr} cm`, 255, 198);
 
-  ctx.fillStyle = state.slopeCalibrationActive ? PANEL_COLORS.warning : PANEL_COLORS.text;
+  ctx.fillStyle = state.slopeCalibrationActive ? panelColors.warning : panelColors.text;
   ctx.fillText(`Gefälle: ${getSlopeSummaryText()}`, 495, 198);
 
-  ctx.fillStyle = PANEL_COLORS.text;
+  ctx.fillStyle = panelColors.text;
   ctx.fillText(`Undo: ${state.undoStack.length}/${MAX_UNDO_STEPS}`, 865, 198);
 
   if (state.hudHoldProgress > 0.05) {
-    ctx.fillStyle = PANEL_COLORS.brandSoft;
+    ctx.fillStyle = panelColors.hover;
     drawRoundedRect(ctx, 30, 232, w - 60, 24, 10);
     ctx.fill();
-    ctx.fillStyle = '#8fb4f0';
+    ctx.fillStyle = panelColors.progress;
     drawRoundedRect(ctx, 30, 232, Math.max(24, (w - 60) * state.hudHoldProgress), 24, 10);
     ctx.fill();
     ctx.font = 'bold 18px sans-serif';
-    ctx.fillStyle = PANEL_COLORS.text;
+    ctx.fillStyle = panelColors.text;
     ctx.fillText(state.hudHoldLabel, 48, 250);
   } else {
     ctx.font = '19px sans-serif';
-    ctx.fillStyle = PANEL_COLORS.brand;
+    ctx.fillStyle = panelColors.accent;
     const laserInfo = (state.hoveredPartIndex >= 0 && state.modelParts[state.hoveredPartIndex])
       ? `Laser: ${state.modelParts[state.hoveredPartIndex].name}`
       : `L-Klick: ${state.arLegendVisible ? 'Nur Modell zeigen' : 'Menü zeigen'}`;
     ctx.fillText(laserInfo, 30, 250);
 
-    ctx.fillStyle = PANEL_COLORS.muted;
+    ctx.fillStyle = panelColors.muted;
     ctx.fillText('|  Trigger: Klick=Teil / 0,6s=Reset  |  Kreuz oben (0,6s): Undo  |  A: Maserung  |  Y: Politur', 300, 250);
   }
 
