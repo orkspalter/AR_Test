@@ -84,7 +84,6 @@ function syncVariants() {
   state.currentLibIndex = getPrimaryPart()?.libraryIndex ?? -1;
   refreshPartEmissive();
   syncUIWithSelectedPart();
-  renderVariantButtons();
 }
 
 export function activateVariant(variant) {
@@ -150,27 +149,43 @@ export function resetVariants() {
 
 export function renderVariantButtons() {
   invalidateArMenu();
-  const focusedIdx = [...dom.variantButtons.children].indexOf(document.activeElement);
-  const makeButton = (label, title, onClick, className = '') => {
+  const focusedId = dom.variantButtons.contains(document.activeElement) ? document.activeElement.id : '';
+
+  const makeRow = (label, id, text, onClick, { active = false, expertOnly = false } = {}) => {
+    const row = document.createElement('div');
+    row.className = `row${expertOnly ? ' expert-only' : ''}`;
+    if (label) {
+      const title = document.createElement('span');
+      title.className = 'label';
+      title.textContent = label;
+      row.append(title);
+    }
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = className;
-    btn.textContent = label;
-    btn.title = title;
+    btn.id = id;
+    btn.className = active ? 'active' : '';
+    btn.textContent = text;
+    if (label) {
+      btn.setAttribute('aria-label', `${label}: ${text}`);
+      btn.setAttribute('aria-pressed', String(active));
+    }
     btn.addEventListener('click', onClick);
-    return btn;
+    row.append(btn);
+    return row;
   };
-  const buttons = state.variants.map(v => {
-    const active = v === state.activeVariant;
-    const btn = makeButton(v.name, `Variante ${v.name} zeigen (Taste V: nächste)`, () => selectVariant(v), `variantBtn${active ? ' active' : ''}`);
-    btn.setAttribute('aria-pressed', String(active));
-    return btn;
-  });
-  if (canAddVariant()) buttons.push(makeButton('+ Neu', 'Kopie der aktuellen Variante anlegen', addVariant, 'expert-only'));
-  if (state.variants.length > 1) {
-    const label = isDeleteConfirmPending() ? 'Wirklich löschen?' : `${state.activeVariant.name} löschen`;
-    buttons.push(makeButton(label, 'Aktive Variante löschen', deleteActiveVariant, 'expert-only'));
+
+  const rows = state.variants.map(v => makeRow(
+    `Variante ${v.name}`, `variantBtn${v.name}`, getVariantSummary(v), () => selectVariant(v),
+    { active: v === state.activeVariant }
+  ));
+  if (canAddVariant()) {
+    rows.push(makeRow('', 'variantAddBtn', '+  Aktuelle Variante kopieren', addVariant, { expertOnly: true }));
   }
-  dom.variantButtons.replaceChildren(...buttons);
-  if (focusedIdx >= 0) buttons[Math.min(focusedIdx, buttons.length - 1)]?.focus({ preventScroll: true });
+  if (state.variants.length > 1) {
+    const confirming = isDeleteConfirmPending();
+    const text = confirming ? 'Wirklich löschen?' : `Variante ${state.activeVariant.name} löschen`;
+    rows.push(makeRow('', 'variantDeleteBtn', text, deleteActiveVariant, { active: confirming, expertOnly: true }));
+  }
+  dom.variantButtons.replaceChildren(...rows);
+  if (focusedId) document.getElementById(focusedId)?.focus({ preventScroll: true });
 }

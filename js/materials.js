@@ -495,7 +495,7 @@ export async function loadStoneLibrary() {
     }
 
     if (state.stoneLibrary.length === 0) {
-      dom.libraryContent.textContent = 'steine.json ist leer (manueller Upload aktiv)';
+      dom.libraryContent.textContent = 'Noch keine Steine hinterlegt';
       return;
     }
 

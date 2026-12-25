@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getKeySummary } from './keys.js';
 import { FINISH_PRESETS, MAX_UNDO_STEPS, drawRoundedRect } from './config.js';
 import { state, dom, getPrimaryPart } from './state.js';
 import { scene, renderer, getActiveLightingLabel } from './scene.js';
@@ -130,7 +131,7 @@ export function endArPanel() {
 
 export function syncArMenuButton() {
   dom.legendBtn.classList.toggle('active', state.arLegendVisible);
-  dom.legendBtn.textContent = `AR-Menü: ${state.arLegendVisible ? 'AN' : 'AUS'}`;
+  dom.legendBtn.textContent = `Brillenmenü: ${state.arLegendVisible ? 'AN' : 'AUS'}`;
 }
 
 export function toggleArLegend() {
@@ -178,7 +179,7 @@ export function updateArHud() {
 
   ctx.fillText(`Kachel: ${tileCm} cm`, 495, 50);
 
-  ctx.fillText(`Politur: ${finishStr}`, 765, 50);
+  ctx.fillText(`Bearbeitung: ${finishStr}`, 735, 50);
 
   ctx.font = '24px sans-serif';
   ctx.fillStyle = panelColors.text;
@@ -186,7 +187,7 @@ export function updateArHud() {
 
   ctx.fillText(`Maserung: ${primary.uvRotationDeg}°`, 495, 100);
 
-  ctx.fillText(`Licht: ${lightStr}`, 765, 100);
+  ctx.fillText(`Licht: ${lightStr}`, 735, 100);
 
   ctx.font = '23px sans-serif';
   const shortMat = primary.materialLabel.length > 56 ? primary.materialLabel.slice(0, 53) + '...' : primary.materialLabel;
@@ -226,7 +227,9 @@ export function updateArHud() {
     ctx.fillText(laserInfo, 30, 250);
 
     ctx.fillStyle = panelColors.muted;
-    ctx.fillText('|  Trigger: Klick=Teil / 0,6s=Reset  |  Kreuz oben (0,6s): Undo  |  A: Maserung  |  Y: Politur', 300, 250);
+    const [firstLine, secondLine] = getKeySummary();
+    ctx.fillText(firstLine, 330, 250);
+    ctx.fillText(secondLine, 30, 284);
   }
 
   hudMaterial.map.needsUpdate = true;

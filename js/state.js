@@ -8,6 +8,8 @@ import * as THREE from 'three';
 // ==========================================================================
 export const dom = Object.freeze({
   ui: document.getElementById('ui'),
+  pageTabs: document.getElementById('pageTabs'),
+  keysPage: document.getElementById('page-keys'),
   customerProjectTitle: document.getElementById('customerProjectTitle'),
   customerProjectNote: document.getElementById('customerProjectNote'),
   customerModeBtn: document.getElementById('customerModeBtn'),
@@ -17,7 +19,8 @@ export const dom = Object.freeze({
   saveProjectBtn: document.getElementById('saveProjectBtn'),
   loadProjectInput: document.getElementById('loadProjectInput'),
   undoBtn: document.getElementById('undoBtn'),
-  posLockBtn: document.getElementById('posLockBtn'),
+  posFreeBtn: document.getElementById('posFreeBtn'),
+  posLockedBtn: document.getElementById('posLockedBtn'),
   projectNotice: document.getElementById('projectNotice'),
   projectNoticeText: document.getElementById('projectNoticeText'),
   closeNoticeBtn: document.getElementById('closeNoticeBtn'),
@@ -47,7 +50,8 @@ export const dom = Object.freeze({
   slopeInfo: document.getElementById('slopeInfo'),
   wrapRepeat: document.getElementById('wrapRepeat'),
   wrapMirror: document.getElementById('wrapMirror'),
-  plumbLockBtn: document.getElementById('plumbLockBtn'),
+  modePlumbBtn: document.getElementById('modePlumbBtn'),
+  modeFreeBtn: document.getElementById('modeFreeBtn'),
   dimFrameBtn: document.getElementById('dimFrameBtn'),
   variantButtons: document.getElementById('variantButtons'),
   offlineInfo: document.getElementById('offlineInfo'),

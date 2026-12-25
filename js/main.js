@@ -70,6 +70,8 @@ import {
   updateTriggerHoldProgress,
   handleXRGamepads
 } from './xr.js';
+import { setTheme, syncThemeButtons } from './menu.js';
+import { initPages } from './pages.js';
 import { selectNextVariant } from './variants.js';
 import {
   INSCRIPTION_STYLES,
@@ -125,7 +127,7 @@ const enableOfflineUse = async () => {
     await navigator.serviceWorker.register('./sw.js');
     await navigator.serviceWorker.ready;
     navigator.storage?.persist?.(); // bittet den Browser, die Kopie nicht selbst zu löschen
-    dom.offlineInfo.textContent = 'Offline bereit';
+    dom.offlineInfo.textContent = 'Offline bereit: Die Seite startet auch ohne Internet.';
     dom.offlineInfo.hidden = false;
   } catch (err) {
     console.warn('Offline-Betrieb nicht verfügbar:', err);
@@ -136,7 +138,7 @@ const syncDesktopSkyButton = () => {
   const visible = Boolean(state.desktopSkyVisible);
   dom.desktopSkyBtn.classList.toggle('active', visible);
   dom.desktopSkyBtn.setAttribute('aria-pressed', String(visible));
-  dom.desktopSkyBtn.textContent = `Himmel (Desktop): ${visible ? 'AN' : 'AUS'}`;
+  dom.desktopSkyBtn.textContent = `Himmel: ${visible ? 'AN' : 'AUS'}`;
 };
 
 // ==========================================================================
@@ -222,7 +224,8 @@ dom.closeNoticeBtn.addEventListener('click', hideProjectNotice);
 dom.undoBtn.addEventListener('click', () => {
   undoLastAction();
 });
-dom.posLockBtn.addEventListener('click', () => setPositionLocked(!state.positionLocked));
+dom.posFreeBtn.addEventListener('click', () => setPositionLocked(false));
+dom.posLockedBtn.addEventListener('click', () => setPositionLocked(true));
 
 // ==========================================================================
 // 6. UI-Events: 3D-Modell & manuelle Texturen
@@ -313,7 +316,11 @@ dom.sinkResetBtn.addEventListener('click', () => {
 // ==========================================================================
 // 10. UI-Events: Hilfen, VR-Hintergrund & XR-Start
 // ==========================================================================
-dom.plumbLockBtn.addEventListener('click', togglePlacementMode);
+dom.modePlumbBtn.addEventListener('click', () => { if (!state.plumbLockEnabled) togglePlacementMode(); });
+dom.modeFreeBtn.addEventListener('click', () => { if (state.plumbLockEnabled) togglePlacementMode(); });
+document.querySelectorAll('.themeBtn').forEach((btn) => {
+  btn.addEventListener('click', () => setTheme(btn.dataset.themeKey));
+});
 dom.dimFrameBtn.addEventListener('click', () => setDimFrameVisible(!state.dimFrameVisible));
 dom.legendBtn.addEventListener('click', toggleArLegend);
 dom.bgGreen.addEventListener('click', () => setVrKeyColorHex('#00ff00'));
@@ -600,6 +607,8 @@ setPartsFromGeometries([{
   name: 'Gesamtmodell',
   geometry: new THREE.BoxGeometry(30, 30, 30)
 }]);
+initPages();
+syncThemeButtons();
 syncDesktopSkyButton();
 syncSlopeUI();
 updateCustomerHeader();

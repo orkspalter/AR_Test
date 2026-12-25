@@ -1,402 +1,374 @@
 /* ==========================================================================
-   1. Basis & Reset
+   1. Farben (gemeinsam mit dem Brillenmenü, siehe js/menu.js) & Basis
+   brand = Füllung aktiver Knöpfe, accent = blaue Schrift und Rahmen
    ========================================================================== */
 :root {
+  color-scheme: light;
+  --brand: #04378b;
+  --accent: #04378b;
+  --hover: #dbe6f8;
+  --background: #f3f5f8;
+  --header: #ffffff;
+  --surface: #ffffff;
+  --onBrand: #ffffff;
+  --border: #c3ccd9;
+  --text: #1c2430;
+  --muted: #5b6675;
+  --disabled: #a3acb8;
+  --warning: #b3261e;
+  --progress: #8fb4f0;
+  --studio: radial-gradient(circle at 65% 40%, #f1f3f6, #c9d0da);
+}
+
+:root[data-theme="dark"] {
   color-scheme: dark;
+  --brand: #2861c4;
+  --accent: #a9c8ff;
+  --hover: #2b3a55;
+  --background: #141922;
+  --header: #1b222e;
+  --surface: #222b39;
+  --onBrand: #ffffff;
+  --border: #46536a;
+  --text: #eef2f8;
+  --muted: #a5b0c0;
+  --disabled: #667286;
+  --warning: #ff9a8f;
+  --progress: #2861c4;
+  --studio: radial-gradient(circle at 65% 40%, #39424f, #171b22);
 }
 
 *, *::before, *::after {
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 body {
   margin: 0;
-  background: #1a1a1a;
-  color: #ffffff;
+  min-height: 100vh;
+  background: var(--studio);
+  color: var(--text);
   font-family: sans-serif;
+  font-size: 14px;
   overflow: hidden;
 }
 
 /* ==========================================================================
-   2. Hauptpanel & Modus-Steuerung
+   2. Tafel, Kopfzeile & Reiter
    ========================================================================== */
 #ui {
   position: absolute;
   top: 14px;
   left: 14px;
   z-index: 10;
-  max-width: min(720px, calc(100vw - 28px));
-  max-height: calc(100vh - 105px);
-  max-height: calc(100dvh - 105px);
-  overflow-y: auto;
-  padding: 14px 18px;
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(10, 12, 18, 0.88);
-  line-height: 1.45;
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-}
-
-#ui.customer-mode {
-  max-width: min(580px, calc(100vw - 28px));
-  padding: 16px 20px;
-  background: rgba(12, 16, 24, 0.86);
-  border-color: rgba(123, 237, 159, 0.35);
-}
-
-#ui.customer-mode .expert-only { display: none !important; }
-#ui:not(.customer-mode) .customer-only { display: none !important; }
-
-/* ==========================================================================
-   3. Zeilen, Gruppen & Layout-Helfer (inkl. neuer HTML-Klassen)
-   ========================================================================== */
-.row {
-  margin-top: 8px;
   display: flex;
-  gap: 7px;
+  flex-direction: column;
+  width: min(660px, calc(100vw - 28px));
+  max-height: calc(100vh - 28px);
+  max-height: calc(100dvh - 28px);
+  overflow: hidden;
+  border: 2px solid var(--border);
+  border-radius: 16px;
+  background: var(--background);
+  line-height: 1.4;
+}
+
+#ui.customer-mode .expert-only,
+#ui:not(.customer-mode) .customer-only {
+  display: none !important;
+}
+
+.panel-header {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
-}
-
-.row-top {
-  margin-top: 0;
   justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 18px;
+  background: var(--header);
 }
 
-.row-compact {
-  margin-top: 8px;
+.logo {
+  width: auto;
+  height: 56px;
 }
 
-.btn-group {
+.logo-dark,
+:root[data-theme="dark"] .logo-light {
+  display: none;
+}
+
+:root[data-theme="dark"] .logo-dark {
+  display: block;
+}
+
+.header-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.tabs {
   display: flex;
   gap: 6px;
+  padding: 10px 18px;
+}
+
+.tabs button {
+  flex: 1 1 auto;
+  padding: 0 6px;
+}
+
+/* ==========================================================================
+   3. Seiten & Zeilen
+   ========================================================================== */
+.pages {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 18px 14px;
+}
+
+.row {
+  display: flex;
   flex-wrap: wrap;
-}
-
-.btn-group-wide {
-  gap: 7px;
   align-items: center;
-}
-
-.btn-spaced {
-  margin-left: 4px;
+  gap: 8px;
+  padding-left: 146px;
+  margin-top: 12px;
 }
 
 .label {
-  font-size: 13px;
-  color: #b2bec3;
-  min-width: 175px;
+  width: 138px;
+  margin-left: -146px;
+  font-weight: bold;
 }
 
-#ui.customer-mode .label {
-  min-width: 130px;
-  color: #dfe4ea;
+/* Gleich breite Knöpfe je Zeile, wie im Brillenmenü */
+.row > button:not(.btn-icon),
+.row > .fileBtn,
+.row > select {
+  flex: 1 1 0;
+  min-width: max-content;
 }
 
-.section-divider {
-  margin-top: 10px;
-  padding-top: 9px;
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
+/* Freie Texte (Bauteil-, Stein- und Dateinamen) dürfen umbrechen */
+.controls > button {
+  flex: 1 1 auto;
 }
 
-.badge {
-  font-size: 11px;
-  color: #7bed9f;
-  background: rgba(123, 237, 159, 0.14);
-  border: 1px solid rgba(123, 237, 159, 0.35);
-  padding: 2px 7px;
-  border-radius: 99px;
-}
-
-.muted-note {
-  font-size: 12px;
-  color: #a4b0be;
-}
-
-.status-ok {
-  font-size: 12px;
-  color: #7bed9f;
-}
-
-.slider-val {
-  font-size: 13px;
-  color: #dfe4ea;
-}
-
-.slider-val-sm { min-width: 44px; }
-.slider-val-md { min-width: 68px; }
-
-/* ==========================================================================
-   4. Kundenkopfzeile
-   ========================================================================== */
-#customerHeader {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-  padding-bottom: 10px;
-  margin-bottom: 6px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
-}
-
-#customerHeader > div:first-child {
+#variantButtons .row > button {
   min-width: 0;
 }
 
-#customerHeader > .btn-group {
-  flex-shrink: 0;
+.controls {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.note-line {
+  flex-basis: 100%;
+}
+
+p.note {
+  margin-top: 14px;
+}
+
+.slider-val {
+  min-width: 62px;
+  font-weight: bold;
+  text-align: right;
+}
+
+.customer-title {
+  margin-top: 4px;
+  overflow-wrap: anywhere;
 }
 
 #customerProjectTitle {
-  font-size: 17px;
+  font-size: 18px;
   font-weight: bold;
-  color: #ffffff;
-  margin: 0;
-  overflow-wrap: anywhere;
 }
 
 #customerProjectNote {
-  font-size: 12px;
-  color: #ced6e0;
-  margin-top: 3px;
+  color: var(--muted);
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
+}
+
+#page-keys:not([hidden]) {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 24px;
+}
+
+.key-section:nth-child(n + 3) {
+  grid-column: 1 / -1;
+}
+
+.key-section h2 {
+  margin: 4px 0;
+  font-size: 15px;
+  color: var(--accent);
+}
+
+.key-section dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 14px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.key-section dt {
+  font-weight: bold;
+}
+
+.key-section dd {
+  margin: 0;
 }
 
 /* ==========================================================================
-   5. Buttons, Kontrast & Zustände (inkl. Hover- & Active-Fixes)
+   4. Knöpfe
    ========================================================================== */
-button {
-  font-family: inherit;
-  font-size: 13px;
-  line-height: 1.2;
-  background: #2f3542;
-  color: #ffffff;
-  border: 1px solid #57606f;
-  padding: 5px 10px;
-  border-radius: 6px;
+button,
+.fileBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--accent);
+  font: bold 14px/1.2 sans-serif;
+  text-align: center;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 
-.btn-icon {
-  padding: 2px 7px;
+button:hover:not(:disabled):not(.active),
+.fileBtn:hover {
+  border-color: var(--accent);
+  background: var(--hover);
 }
 
-button:hover:not(:disabled):not(.active) {
-  background: #3b4252;
-}
-
-button:active:not(:disabled) {
-  transform: translateY(1px);
-}
-
-button:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-/* Aktive Zustände: WCAG-AA-Kontrast (>= 5,4:1), kein Breiten-Sprung durch bold */
 button.active {
-  background: #1466c4;
-  border-color: #3b82f6;
-  color: #ffffff;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
-}
-
-button.finishBtn.active,
-button.libBtn.active,
-button.variantBtn.active {
-  background: #0b7528;
-  border-color: #16a34a;
-  color: #ffffff;
-}
-
-button.partBtn.active {
-  background: #e67e22;
-  border-color: #f39c12;
-  color: #111111;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
-}
-
-button.lightBtn.active {
-  background: #0762ab;
-  border-color: #3898ec;
-  color: #ffffff;
-}
-
-button.lockBtn.active {
-  background: #c0392b;
-  border-color: #ff6b81;
-  color: #ffffff;
-}
-
-button.slopeBtn.active {
-  background: #b34700;
-  border-color: #ffa502;
-  color: #ffffff;
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--onBrand);
 }
 
 button.active:hover:not(:disabled) {
   filter: brightness(1.12);
 }
 
-/* Spezial-Aktionsbuttons */
-button.modeBtn {
-  background: #2d3436;
-  border-color: #7bed9f;
-  color: #7bed9f;
-  font-weight: bold;
-}
-
-button.modeBtn:hover:not(:disabled) {
-  background: #1e3d2b;
-}
-
-button.projBtn {
-  background: #2c3e50;
-  border-color: #70a1ff;
-}
-
-button.projBtn:hover:not(:disabled) {
-  background: #34495e;
-}
-
-button.undoBtn {
-  background: #2f3640;
-  border-color: #eccc68;
-  color: #ffeaa7;
-}
-
-button.undoBtn:hover:not(:disabled) {
-  background: #3d4030;
-}
-
-/* ==========================================================================
-   6. Eingabefelder, Datei-Button & Tastatur-Fokus
-   ========================================================================== */
-input[type="range"] {
-  width: 165px;
-  max-width: 100%;
-  cursor: pointer;
-  accent-color: #1e90ff;
-}
-
-input[type="text"] {
-  font-family: inherit;
-  background: #1e2430;
-  color: #ffffff;
-  border: 1px solid #57606f;
-  border-radius: 6px;
-  padding: 5px 8px;
-  font-size: 13px;
-  width: min(195px, 100%);
-}
-
-input[type="text"].note-input {
-  width: min(260px, 100%);
-}
-
-input[type="file"] {
-  max-width: 100%;
-  font-size: 12px;
-}
-
-label.fileBtn {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  font-size: 13px;
-  line-height: 1.2;
-  background: #2c3e50;
-  color: #ffffff;
-  border: 1px solid #70a1ff;
-  padding: 5px 10px;
-  border-radius: 6px;
-  cursor: pointer;
-}
-
-label.fileBtn:hover {
-  background: #34495e;
-}
-
-label.fileBtn:active {
+button:active:not(:disabled),
+.fileBtn:active {
   transform: translateY(1px);
 }
 
-label.fileBtn input[type="file"] {
+button:disabled {
+  color: var(--disabled);
+  cursor: not-allowed;
+}
+
+/* Das eigentliche Datei-Feld bleibt für Tastatur und Screenreader erreichbar */
+.fileBtn {
+  position: relative;
+}
+
+.fileBtn input[type="file"] {
   position: absolute;
   width: 1px;
   height: 1px;
-  padding: 0;
   margin: -1px;
   overflow: hidden;
   clip-path: inset(50%);
-  white-space: nowrap;
-  border: 0;
+}
+
+/* ==========================================================================
+   5. Eingabefelder & Tastatur-Fokus
+   ========================================================================== */
+input[type="range"] {
+  flex: 1 1 120px;
+  min-width: 0;
+  height: 38px;
+  margin: 0;
+  accent-color: var(--brand);
+  cursor: pointer;
+}
+
+input[type="text"],
+textarea,
+select {
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+input[type="text"],
+textarea {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+textarea {
+  min-height: 56px;
+  resize: vertical;
+}
+
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 
 button:focus-visible,
 input:focus-visible,
-label.fileBtn:focus-within {
-  outline: 2px solid #70a1ff;
-  outline-offset: 2px;
-}
-
-label.fileBtn input[type="file"]:focus-visible {
-  outline: none;
-}
-
-/* In styles.css (Bereich 6 ergänzen) */
-.inscription-textarea,
-select {
-  font-family: inherit;
-  font-size: 13px;
-  color: #ffffff;
-  background: #1e2430;
-  border: 1px solid #57606f;
-  border-radius: 6px;
-  padding: 5px 8px;
-}
-
-.inscription-textarea {
-  width: min(460px, 100%);
-  min-height: 44px;
-  resize: vertical;
-}
-
 select:focus-visible,
-textarea:focus-visible {
-  outline: 2px solid #70a1ff;
+textarea:focus-visible,
+.fileBtn:focus-within {
+  outline: 3px solid var(--progress);
   outline-offset: 2px;
-}
-
-input[type="range"].slider-compact {
-  width: 96px;
-}
-
-@media (max-width: 600px) {
-  .inscription-textarea,
-  input[type="range"].slider-compact {
-    width: 100%;
-  }
 }
 
 /* ==========================================================================
-   7. Hinweise, Statusmeldungen & WebXR-Startbutton
+   6. Status, Hinweise & WebXR-Startknopf
    ========================================================================== */
+.panel-footer {
+  padding: 10px 18px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--header);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
 #projectNotice {
   display: none;
-  margin-top: 9px;
-  padding: 8px 10px;
-  border-radius: 7px;
-  background: rgba(255, 165, 2, 0.14);
-  border: 1px solid rgba(255, 165, 2, 0.55);
-  font-size: 12px;
-  color: #ffeaa7;
   align-items: flex-start;
-  justify-content: space-between;
   gap: 8px;
+  max-height: 150px;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  overflow-y: auto;
+  border-radius: 8px;
+  background: var(--hover);
 }
 
 #projectNotice.visible {
@@ -404,112 +376,90 @@ input[type="range"].slider-compact {
 }
 
 #projectNoticeText {
+  flex: 1;
   min-width: 0;
   white-space: pre-line;
-  overflow-wrap: anywhere;
-  flex: 1;
+}
+
+#closeNoticeBtn {
+  min-height: 28px;
+  padding: 0 9px;
+}
+
+#statusLine {
+  font-weight: bold;
+  color: var(--accent);
+}
+
+#dims {
+  color: var(--muted);
+}
+
+#errBox {
+  font-weight: bold;
+  color: var(--warning);
 }
 
 #xrButton {
   position: absolute;
+  right: 20px;
   bottom: 20px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 10;
-  max-width: calc(100vw - 28px);
-  padding: 14px 26px;
+  z-index: 11;
+  min-height: 54px;
+  padding: 0 26px;
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--onBrand);
   font-size: 16px;
-  font-weight: bold;
-  text-align: center;
-  background: #1466c4;
-  border: none;
-  border-radius: 8px;
-  color: #ffffff;
-  cursor: pointer;
 }
 
 #xrButton:hover:not(:disabled) {
+  background: var(--brand);
   filter: brightness(1.12);
 }
 
-#xrButton:active:not(:disabled) {
-  transform: translate(-50%, 1px);
-}
-
 #xrButton:disabled {
-  background: #555555;
-  cursor: not-allowed;
-}
-
-#statusLine {
-  font-size: 13px;
-  color: #7bed9f;
-  margin-top: 9px;
-  font-weight: bold;
-  overflow-wrap: anywhere;
-}
-
-#dims {
-  font-size: 13px;
-  color: #a4b0be;
-  margin-top: 3px;
-}
-
-#slopeInfo {
-  font-size: 12px;
-  color: #74b9ff;
-}
-
-#help {
-  font-size: 12px;
-  color: #ced6e0;
-  margin-top: 6px;
-}
-
-#errBox {
-  font-size: 12px;
-  color: #ff6b81;
-  margin-top: 5px;
-  overflow-wrap: anywhere;
-}
-
-#errBox:empty,
-#modelFileNameLabel:empty,
-#hdrStatus:empty,
-#customerProjectNote:empty {
-  display: none;
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--muted);
 }
 
 /* ==========================================================================
-   8. Responsive Anpassungen (Schmale Displays / Mobilgeräte)
+   7. Schmale Fenster
    ========================================================================== */
-@media (max-width: 600px) {
-  #ui,
-  #ui.customer-mode {
+@media (max-width: 680px) {
+  #ui {
     top: 10px;
     left: 10px;
-    max-width: calc(100vw - 20px);
+    width: calc(100vw - 20px);
     max-height: calc(100vh - 90px);
     max-height: calc(100dvh - 90px);
-    padding: 12px;
   }
 
-  .label,
-  #ui.customer-mode .label {
-    min-width: 0;
+  .tabs {
+    flex-wrap: wrap;
+  }
+
+  .row {
+    padding-left: 0;
+  }
+
+  .label {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .controls {
     flex-basis: 100%;
   }
 
-  input[type="text"],
-  input[type="text"].note-input,
-  input[type="range"] {
-    width: 100%;
+  #page-keys:not([hidden]) {
+    grid-template-columns: 1fr;
   }
 
   #xrButton {
+    right: 10px;
+    left: 10px;
     bottom: 14px;
-    max-width: calc(100vw - 20px);
-    padding: 12px 18px;
-    font-size: 15px;
   }
 }

@@ -8,7 +8,7 @@ import { scene, modelGroup, pivotGroup, dimFrameGroup, releaseModelGrab, setMode
 import { applyClippingStateToMaterials, updateModelGroundPosition, updateSlopeVisuals } from './ground.js';
 import { updateArHud } from './hud.js';
 import { createBaseStoneMaterial, pruneTextureCache, updateMetricUVsForPart } from './materials.js';
-import { resetVariants } from './variants.js';
+import { renderVariantButtons, resetVariants } from './variants.js';
 import { clearUndoHistory } from './project.js';
 import { clearAllInscriptionMeshes, pruneUnusedAssets } from './inscription.js';
 
@@ -198,9 +198,9 @@ export function syncUIWithSelectedPart() {
 
   dom.tileSizeSlider.value = primary.tileSizeMeters.toFixed(2);
   const cm = Math.round(primary.tileSizeMeters * 100);
-  dom.tileSizeVal.textContent = `${cm} cm (${primary.tileSizeMeters.toFixed(2).replace('.', ',')} m)`;
+  dom.tileSizeVal.textContent = `${cm} cm`;
 
-  dom.uvRotBtn.textContent = `Maserung: ${primary.uvRotationDeg}° (+45°)`;
+  dom.uvRotBtn.textContent = `${primary.uvRotationDeg}°  –  um 45° drehen`;
 
   document.querySelectorAll('.finishBtn').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.finish === primary.finishKey);
@@ -216,6 +216,7 @@ export function syncUIWithSelectedPart() {
   const scopeName = state.selectedPartIndex === -1 ? 'Alle Bauteile' : primary.name;
   dom.statusLine.textContent = `[${scopeName}] Aktiv – ${primary.materialLabel}`;
 
+  renderVariantButtons();
   refreshDimensionReadout();
   updateArHud();
 }
@@ -244,8 +245,8 @@ export function selectNextPart(step = 1) {
 export function setPlumbLock(enabled) {
   const wasPlumbLocked = state.plumbLockEnabled;
   state.plumbLockEnabled = Boolean(enabled);
-  dom.plumbLockBtn.classList.toggle('active', state.plumbLockEnabled);
-  dom.plumbLockBtn.textContent = `Modus: ${state.plumbLockEnabled ? 'Lotrecht' : 'Frei im Raum'}`;
+  dom.modePlumbBtn.classList.toggle('active', state.plumbLockEnabled);
+  dom.modeFreeBtn.classList.toggle('active', !state.plumbLockEnabled);
   if (state.plumbLockEnabled) {
     // BUG-10: Modell sauber vom XR-Controller lösen, falls es während aktivem Grip umgestellt wird
     if ((!wasPlumbLocked && state.grabbedBy !== null) || (modelGroup.parent && modelGroup.parent !== scene)) {

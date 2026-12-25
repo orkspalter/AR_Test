@@ -105,8 +105,8 @@ export function setVrKeyColorHex(hex) {
 
 export function setPositionLocked(locked) {
   state.positionLocked = Boolean(locked);
-  dom.posLockBtn.classList.toggle('active', state.positionLocked);
-  dom.posLockBtn.textContent = state.positionLocked ? 'Position: GESPERRT' : 'Position: FREI';
+  dom.posLockedBtn.classList.toggle('active', state.positionLocked);
+  dom.posFreeBtn.classList.toggle('active', !state.positionLocked);
   if (state.positionLocked && state.grabbedBy !== null) {
     releaseModelGrab();
   }
