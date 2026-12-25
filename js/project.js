@@ -99,6 +99,7 @@ function captureSnapshot(label) {
     modelPosition: [position.x, position.y, position.z],
     modelRotation: [rotation.x, rotation.y, rotation.z],
     selectedPartIndex: state.selectedPartIndex,
+    plumbLockEnabled: state.plumbLockEnabled,
     sinkDepthMeters: state.sinkDepthMeters,
     groundClipEnabled: state.groundClipEnabled,
     slopeState: {
@@ -179,6 +180,7 @@ export async function undoLastAction() {
     if (typeof snap.groundClipEnabled === 'boolean') state.groundClipEnabled = snap.groundClipEnabled;
 
     releaseModelGrab();
+    if (snap.plumbLockEnabled !== state.plumbLockEnabled) setPlumbLock(snap.plumbLockEnabled);
     modelGroup.position.set(snap.modelPosition[0], snap.modelPosition[1], snap.modelPosition[2]);
     modelGroup.rotation.set(snap.modelRotation[0], snap.modelRotation[1], snap.modelRotation[2]);
     if (state.plumbLockEnabled) {

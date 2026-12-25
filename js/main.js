@@ -31,7 +31,6 @@ import { updateArPanel, updateArLegend, toggleArLegend } from './hud.js';
 import {
   syncUIWithSelectedPart,
   flashSelectedParts,
-  setPlumbLock,
   setDimFrameVisible,
   setPartsFromGeometries,
   loadModelFile,
@@ -62,6 +61,7 @@ import {
 import {
   setVrKeyColorHex,
   setPositionLocked,
+  togglePlacementMode,
   initXRButton,
   startXRSession,
   setupXRControllers,
@@ -308,7 +308,7 @@ dom.sinkResetBtn.addEventListener('click', () => {
 // ==========================================================================
 // 10. UI-Events: Hilfen, VR-Hintergrund & XR-Start
 // ==========================================================================
-dom.plumbLockBtn.addEventListener('click', () => setPlumbLock(!state.plumbLockEnabled));
+dom.plumbLockBtn.addEventListener('click', togglePlacementMode);
 dom.dimFrameBtn.addEventListener('click', () => setDimFrameVisible(!state.dimFrameVisible));
 dom.legendBtn.addEventListener('click', toggleArLegend);
 dom.bgGreen.addEventListener('click', () => setVrKeyColorHex('#00ff00'));

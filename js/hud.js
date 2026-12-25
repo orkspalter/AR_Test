@@ -222,17 +222,17 @@ export function updateArLegend() {
   nextY = drawSection('RECHTER CONTROLLER', '#ffa502', [
     ['Laserstrahl + Trigger kurz', 'Anvisiertes Bauteil auswählen (nur bei sichtbarer Legende)'],
     ['R-Stick (Links / Rechts)', 'Modell drehen (gesperrt, wenn Position GESPERRT)'],
-    ['R-Stick (Hoch / Runter)', 'Modell neigen (nur bei Lotrecht: AUS & Position: FREI)'],
+    ['R-Stick (Hoch / Runter)', 'Modell neigen (nur im Modus „Frei im Raum“)'],
     ['R-Klick (Stick drücken)', 'Aktives Bauteil der Reihe nach wechseln'],
-    ['Taste A', 'Maserung (UV-Ausrichtung) um +45° drehen'],
+    ['Taste A (kurz / 0,6 s)', 'Kurz: Maserung +45° | 0,6 s halten: Lotrecht ↔ Frei im Raum'],
     ['Taste B (auch X / Y)', 'Bearbeitung: Poliert → Satiniert → Spaltrau → PBR 1:1']
   ], nextY);
 
   const gripText = state.positionLocked
     ? 'GESPERRT (Position: GESPERRT im Menü lösen)'
     : (state.plumbLockEnabled
-      ? 'Modell lotrecht über Boden verschieben & drehen'
-      : 'Modell frei im 3D-Raum greifen & neigen');
+      ? 'Modus Lotrecht: auf dem Boden verschieben & drehen'
+      : 'Modus Frei im Raum: beliebig heben, drehen & neigen');
 
   drawSection('BEIDE CONTROLLER', '#7bed9f', [
     ['Grip (Seitentaste halten)', gripText],
@@ -311,7 +311,8 @@ export function updateArHud() {
 
   ctx.font = '22px sans-serif';
   ctx.fillStyle = state.positionLocked ? '#ff6b81' : '#7bed9f';
-  ctx.fillText(`Pos: ${state.positionLocked ? 'GESPERRT' : 'FREI'}`, 30, 198);
+  const posText = state.positionLocked ? 'GESPERRT' : (state.plumbLockEnabled ? 'Lotrecht' : 'Frei im Raum');
+  ctx.fillText(`Pos: ${posText}`, 30, 198);
 
   ctx.fillStyle = '#dfe4ea';
   ctx.fillText(`Absenk: ${sinkCmStr} cm`, 255, 198);
