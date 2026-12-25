@@ -32,7 +32,8 @@ import {
   setPlumbLock,
   setDimFrameVisible,
   setPartsFromGeometries,
-  loadModelFile
+  loadModelFile,
+  setOnModelResetCallback
 } from './models.js';
 import {
   setTileSizeMeters,
@@ -165,8 +166,7 @@ window.addEventListener('keydown', (e) => {
 
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && key === 'z') {
     e.preventDefault();
-    undoLastAction();
-    syncInscriptionUI();
+    undoLastAction().finally(syncInscriptionUI);
     return;
   }
   if (!e.ctrlKey && !e.metaKey && !e.altKey && key === 'k') {
@@ -188,11 +188,12 @@ dom.exitCustomerBtn.addEventListener('click', () => setCustomerMode(false));
 dom.projectNameInput.addEventListener('input', updateCustomerHeader);
 dom.projectNoteInput.addEventListener('input', updateCustomerHeader);
 dom.saveProjectBtn.addEventListener('click', saveProjectFile);
-bindFileInput(dom.loadProjectInput, loadProjectFromFile);
+bindFileInput(dom.loadProjectInput, (file) => {
+  loadProjectFromFile(file).finally(syncInscriptionUI);
+});
 dom.closeNoticeBtn.addEventListener('click', hideProjectNotice);
 dom.undoBtn.addEventListener('click', () => {
-  undoLastAction();
-  syncInscriptionUI();
+  undoLastAction().finally(syncInscriptionUI);
 });
 dom.posLockBtn.addEventListener('click', () => setPositionLocked(!state.positionLocked));
 
@@ -582,6 +583,8 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 initGround();
 setupXRControllers();
 applyLightingPreset('overcast');
+setOnModelResetCallback(syncInscriptionUI);
+initInscription();
 setPartsFromGeometries([{
   name: 'Gesamtmodell',
   geometry: new THREE.BoxGeometry(30, 30, 30)
@@ -593,8 +596,6 @@ updateArLegend();
 updateUndoButton();
 loadStoneLibrary();
 initXRButton();
-initInscription();
-syncInscriptionUI();
 
 window.__viewerStarted = true;
 
