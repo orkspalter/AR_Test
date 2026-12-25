@@ -9,7 +9,16 @@ import {
   withTimeout
 } from './config.js';
 import { state, dom, getPrimaryPart } from './state.js';
-import { scene, renderer, modelGroup, applyDesktopBackground, updateSunLightPosition } from './scene.js';
+import {
+  scene,
+  renderer,
+  modelGroup,
+  applyDesktopBackground,
+  updateSunLightPosition,
+  handleResize,
+  releaseModelGrab,
+  setModelUpright
+} from './scene.js';
 import {
   isClippingActiveNow,
   groundClipPlane,
@@ -69,8 +78,7 @@ export function setPositionLocked(locked) {
   dom.posLockBtn.classList.toggle('active', state.positionLocked);
   dom.posLockBtn.textContent = state.positionLocked ? 'Position: GESPERRT' : 'Position: FREI';
   if (state.positionLocked && state.grabbedBy !== null) {
-    if (!state.plumbLockEnabled) scene.attach(modelGroup);
-    state.grabbedBy = null;
+    releaseModelGrab();
   }
   if (state.arLegendVisible) updateArLegend();
   if (state.modelParts.length > 0) updateArHud();
@@ -118,6 +126,7 @@ export async function startXRSession() {
     await renderer.xr.setSession(session);
     session.addEventListener('end', () => {
       applyDesktopBackground();
+      handleResize();
       state.hoveredPartIndex = -1;
       refreshPartEmissive();
       state.hudHoldProgress = 0;
@@ -128,8 +137,7 @@ export async function startXRSession() {
       triggerStates.forEach(st => { st.held = false; st.holdFired = false; });
       detachHudFromCamera();
       if (state.grabbedBy !== null) {
-        if (!state.plumbLockEnabled) scene.attach(modelGroup);
-        state.grabbedBy = null;
+        releaseModelGrab();
       }
     });
   } catch (err) {
@@ -148,6 +156,11 @@ function getRightControllerIndex() {
   return controllers.findIndex(c => c.userData.handedness === 'right');
 }
 
+// Trigger-Anzeige („Reset…“ oder „Position ist GESPERRT“) im Unterschied zur Undo-Anzeige der Y-Taste
+function isTriggerHoldLabel() {
+  return state.hudHoldLabel !== '' && !state.hudHoldLabel.includes('Undo');
+}
+
 function performTriggerReset() {
   if (state.positionLocked) {
     dom.statusLine.textContent = 'Position ist GESPERRT – Reset blockiert.';
@@ -155,8 +168,7 @@ function performTriggerReset() {
     return;
   }
   if (state.grabbedBy !== null) {
-    if (!state.plumbLockEnabled) scene.attach(modelGroup);
-    state.grabbedBy = null;
+    releaseModelGrab();
   }
   pushUndoSnapshot('Position vor dir abgesetzt');
   const xrCam = renderer.xr.getCamera();
@@ -238,8 +250,7 @@ export function setupXRControllers() {
       pushUndoSnapshot('Modell verschoben / gedreht');
       state.grabbedBy = i;
       if (state.plumbLockEnabled) {
-        modelGroup.rotation.x = 0;
-        modelGroup.rotation.z = 0;
+        setModelUpright();
         updateModelGroundPosition();
         grip.getWorldPosition(grabStartCtrlPos);
         grabStartModelPos.copy(modelGroup.position);
@@ -252,8 +263,7 @@ export function setupXRControllers() {
 
     grip.addEventListener('squeezeend', () => {
       if (state.grabbedBy === i) {
-        if (!state.plumbLockEnabled) scene.attach(modelGroup);
-        state.grabbedBy = null;
+        releaseModelGrab();
       }
     });
 
@@ -279,7 +289,7 @@ export function setupXRControllers() {
       st.held = false;
       st.holdFired = false;
 
-      if (state.hudHoldLabel.includes('Reset')) {
+      if (isTriggerHoldLabel()) {
         state.hudHoldProgress = 0;
         state.hudHoldLabel = '';
         state.lastRenderedHudHoldStep = -1;
@@ -406,7 +416,7 @@ export function updateTriggerHoldProgress() {
     }
   }
 
-  if (!anyHoldingReset && state.hudHoldLabel.includes('Reset')) {
+  if (!anyHoldingReset && isTriggerHoldLabel()) {
     state.hudHoldProgress = 0;
     state.hudHoldLabel = '';
     state.lastRenderedHudHoldStep = -1;

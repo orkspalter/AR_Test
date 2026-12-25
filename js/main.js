@@ -13,7 +13,8 @@ import {
   applyDesktopBackground,
   applyLightingPreset,
   loadCustomHdri,
-  handleResize
+  handleResize,
+  updateDesktopView
 } from './scene.js';
 import {
   initGround,
@@ -23,7 +24,8 @@ import {
   clearSlopeMarkers,
   updateSlopeVisuals,
   syncSlopeUI,
-  resetSlope
+  resetSlope,
+  cancelSlopeCalibration
 } from './ground.js';
 import { attachHudToCamera, updateArLegend, toggleArLegend } from './hud.js';
 import {
@@ -135,6 +137,8 @@ window.addEventListener('unhandledrejection', (e) => {
 });
 
 window.addEventListener('resize', handleResize);
+// Panelbreite ändert sich z. B. beim Wechsel in den Kundenmodus
+new ResizeObserver(updateDesktopView).observe(dom.ui);
 
 renderer.domElement.addEventListener('webglcontextlost', (e) => {
   e.preventDefault();
@@ -151,6 +155,14 @@ renderer.domElement.addEventListener('webglcontextrestored', () => {
 // ==========================================================================
 // 4. Tastaturkürzel (Escape = Platzierung abbrechen, Strg+Z = Undo, K = Kundenmodus)
 // ==========================================================================
+// Regler und Datei-Felder behalten nach der Bedienung den Fokus, dürfen Kürzel aber nicht blockieren
+const NON_TEXT_INPUT_TYPES = new Set(['range', 'file', 'button', 'checkbox', 'radio']);
+const isTextEntry = (el) => {
+  const tag = el?.tagName ? el.tagName.toLowerCase() : '';
+  if (tag === 'input') return !NON_TEXT_INPUT_TYPES.has(el.type);
+  return tag === 'textarea' || tag === 'select' || Boolean(el?.isContentEditable);
+};
+
 window.addEventListener('keydown', (e) => {
   if (e.repeat) return;
   const key = typeof e.key === 'string' ? e.key.toLowerCase() : '';
@@ -161,9 +173,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
-  const el = e.target;
-  const tag = el?.tagName ? el.tagName.toLowerCase() : '';
-  if (tag === 'input' || tag === 'textarea' || tag === 'select' || el?.isContentEditable) return;
+  if (isTextEntry(e.target)) return;
 
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && key === 'z') {
     e.preventDefault();
@@ -255,10 +265,7 @@ bindFileInput(dom.hdrInput, loadCustomHdri);
 // ==========================================================================
 dom.slopeCalibBtn.addEventListener('click', () => {
   if (state.slopeCalibrationActive) {
-    state.slopeCalibrationActive = false;
-    state.slopePoints = [];
-    clearSlopeMarkers();
-    syncSlopeUI();
+    cancelSlopeCalibration();
     dom.statusLine.textContent = '3-Punkt-Gefällemessung abgebrochen.';
   } else {
     if (state.inscriptionPlaceMode) setInscriptionPlaceMode(false);
@@ -346,10 +353,7 @@ const syncInscriptionUI = () => {
 const setInscriptionPlaceMode = (enabled) => {
   state.inscriptionPlaceMode = Boolean(enabled);
   if (state.inscriptionPlaceMode && state.slopeCalibrationActive) {
-    state.slopeCalibrationActive = false;
-    state.slopePoints = [];
-    clearSlopeMarkers();
-    syncSlopeUI();
+    cancelSlopeCalibration();
   }
   syncInscriptionUI();
 };

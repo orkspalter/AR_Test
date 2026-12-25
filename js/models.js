@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { CM_TO_METERS, MAX_SEPARATE_PARTS, drawRoundedRect } from './config.js';
 import { state, dom, getTargetParts, getPrimaryPart } from './state.js';
-import { scene, modelGroup, pivotGroup, dimFrameGroup } from './scene.js';
+import { scene, modelGroup, pivotGroup, dimFrameGroup, releaseModelGrab, setModelUpright } from './scene.js';
 import { applyClippingStateToMaterials, updateModelGroundPosition, updateSlopeVisuals } from './ground.js';
 import { updateArHud, updateArLegend } from './hud.js';
 import { createBaseStoneMaterial, updateMetricUVsForPart } from './materials.js';
@@ -17,19 +17,23 @@ const objLoader = new OBJLoader();
 const ALLOWED_MODEL_EXTS = new Set(['stl', 'glb', 'gltf', 'obj']);
 let modelLoadToken = 0;
 
+// Bounding-Box im Lokalraum von modelGroup – unabhängig davon, wo das Modell steht oder ob es gegriffen ist
+function computeModelBox() {
+  const box = new THREE.Box3();
+  const partBox = new THREE.Box3();
+  const matrix = new THREE.Matrix4();
+  pivotGroup.updateMatrix();
+  state.modelParts.forEach(({ mesh }) => {
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+    mesh.updateMatrix();
+    matrix.multiplyMatrices(pivotGroup.matrix, mesh.matrix);
+    box.union(partBox.copy(mesh.geometry.boundingBox).applyMatrix4(matrix));
+  });
+  return box;
+}
+
 export function getOrientedDimensionsCm() {
-  const prevPos = modelGroup.position.clone();
-  const prevRot = modelGroup.rotation.clone();
-  modelGroup.position.set(0, 0, 0);
-  modelGroup.rotation.set(0, 0, 0);
-  modelGroup.updateMatrixWorld(true);
-
-  const box = new THREE.Box3().setFromObject(pivotGroup);
-
-  modelGroup.position.copy(prevPos);
-  modelGroup.rotation.copy(prevRot);
-  modelGroup.updateMatrixWorld(true);
-
+  const box = computeModelBox();
   if (box.isEmpty()) return state.rawSizeCm.clone();
   const sizeMeters = new THREE.Vector3();
   box.getSize(sizeMeters);
@@ -100,17 +104,7 @@ export function updateDimensionFrame() {
   dimFrameGroup.visible = state.dimFrameVisible;
   if (!state.dimFrameVisible) return;
 
-  const prevPos = modelGroup.position.clone();
-  const prevRot = modelGroup.rotation.clone();
-  modelGroup.position.set(0, 0, 0);
-  modelGroup.rotation.set(0, 0, 0);
-  modelGroup.updateMatrixWorld(true);
-
-  const box = new THREE.Box3().setFromObject(pivotGroup);
-
-  modelGroup.position.copy(prevPos);
-  modelGroup.rotation.copy(prevRot);
-  modelGroup.updateMatrixWorld(true);
+  const box = computeModelBox();
 
   if (box.isEmpty()) return;
 
@@ -165,6 +159,8 @@ export function flashSelectedParts() {
 }
 
 export function renderPartButtons() {
+  // Neuaufbau würde den Tastaturfokus verlieren
+  const focusedIdx = [...dom.partsButtons.children].indexOf(document.activeElement);
   dom.partsButtons.innerHTML = '';
 
   state.modelParts.forEach((part, idx) => {
@@ -190,6 +186,8 @@ export function renderPartButtons() {
     });
     dom.partsButtons.appendChild(allBtn);
   }
+
+  if (focusedIdx >= 0) dom.partsButtons.children[focusedIdx]?.focus({ preventScroll: true });
 }
 
 export function syncUIWithSelectedPart() {
@@ -223,15 +221,7 @@ export function syncUIWithSelectedPart() {
 
 export function updateFloorAlignment() {
   pivotGroup.position.set(0, 0, 0);
-  const prevPos = modelGroup.position.clone();
-  const prevRot = modelGroup.rotation.clone();
-  modelGroup.position.set(0, 0, 0);
-  modelGroup.rotation.set(0, 0, 0);
-  modelGroup.updateMatrixWorld(true);
-
-  const box = new THREE.Box3().setFromObject(pivotGroup);
-  modelGroup.position.copy(prevPos);
-  modelGroup.rotation.copy(prevRot);
+  const box = computeModelBox();
 
   if (!box.isEmpty()) pivotGroup.position.y = -box.min.y;
   if (state.plumbLockEnabled) updateModelGroundPosition();
@@ -262,11 +252,9 @@ export function setPlumbLock(enabled) {
   if (state.plumbLockEnabled) {
     // BUG-10: Modell sauber vom XR-Controller lösen, falls es während aktivem Grip umgestellt wird
     if ((!wasPlumbLocked && state.grabbedBy !== null) || (modelGroup.parent && modelGroup.parent !== scene)) {
-      scene.attach(modelGroup);
-      state.grabbedBy = null;
+      releaseModelGrab();
     }
-    modelGroup.rotation.x = 0;
-    modelGroup.rotation.z = 0;
+    setModelUpright();
     updateModelGroundPosition();
   }
   if (state.arLegendVisible) updateArLegend();
@@ -343,11 +331,9 @@ export function setPartsFromGeometries(partSpecs) {
       libraryIndex: -1,
       libraryKey: '',
       hasManualColor: false,
-      manualColorFile: null,
       hasManualNormal: false,
-      manualNormalFile: null,
       hasManualRoughness: false,
-      manualRoughnessFile: null,
+      textureSources: { map: null, normalMap: null, roughnessMap: null },
       baseLabel: 'Standard-Oberfläche',
       normalLabel: '',
       roughnessLabel: '',

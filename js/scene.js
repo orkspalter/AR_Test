@@ -5,8 +5,11 @@ import { LIGHTING_PRESETS, clamp01, smoothstep } from './config.js';
 import { state, dom } from './state.js';
 import { updateArHud } from './hud.js';
 
+const DESKTOP_FOV = 70;
+const MIN_FREE_VIEW_PX = 220;
+
 export const scene = new THREE.Scene();
-export const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.01, 100);
+export const camera = new THREE.PerspectiveCamera(DESKTOP_FOV, window.innerWidth / window.innerHeight, 0.01, 100);
 camera.position.set(0, 1.2, 1.5);
 
 export const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
@@ -15,7 +18,8 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.95;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// PCFShadowMap statt PCFSoftShadowMap: nur hier wirkt shadow.radius (Schattenweichheit je Preset)
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.localClippingEnabled = true;
 renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local-floor');
@@ -73,6 +77,35 @@ modelGroup.add(pivotGroup);
 
 export const dimFrameGroup = new THREE.Group();
 modelGroup.add(dimFrameGroup);
+
+// Beim freien Greifen hängt modelGroup am Controller – position/rotation sind dann nur lokal gültig.
+const modelWorldPos = new THREE.Vector3();
+
+export function getModelWorldPosition() {
+  return modelGroup.getWorldPosition(modelWorldPos);
+}
+
+export function getModelWorldTransform() {
+  if (modelGroup.parent === scene) {
+    return { position: modelGroup.position.clone(), rotation: modelGroup.rotation.clone() };
+  }
+  const position = modelGroup.getWorldPosition(new THREE.Vector3());
+  const quaternion = modelGroup.getWorldQuaternion(new THREE.Quaternion());
+  return { position, rotation: new THREE.Euler().setFromQuaternion(quaternion) };
+}
+
+export function releaseModelGrab() {
+  if (modelGroup.parent !== scene) scene.attach(modelGroup);
+  state.grabbedBy = null;
+}
+
+// Richtet das Modell lotrecht aus und behält die Blickrichtung. Nur rotation.x/z zu nullen genügt nicht:
+// Ab 90° Drehung liefert die Euler-Zerlegung (180°, 180° − y, 180°).
+export function setModelUpright() {
+  const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(modelGroup.quaternion);
+  const yaw = Math.hypot(fwd.x, fwd.z) > 1e-4 ? Math.atan2(fwd.x, fwd.z) : modelGroup.rotation.y;
+  modelGroup.rotation.set(0, yaw, 0);
+}
 
 export function createProceduralSkyCanvas(preset, width = 512, height = 256) {
   const canvas = document.createElement('canvas');
@@ -164,8 +197,8 @@ export function createProceduralSkyCanvas(preset, width = 512, height = 256) {
 
 export function updateEnvironmentRotation() {
   const azRad = THREE.MathUtils.degToRad(state.sunAzimuthDeg);
-  if (scene.environmentRotation) scene.environmentRotation.set(0, -azRad, 0);
-  if (scene.backgroundRotation) scene.backgroundRotation.set(0, -azRad, 0);
+  if (scene.environmentRotation) scene.environmentRotation.set(0, azRad, 0);
+  if (scene.backgroundRotation) scene.backgroundRotation.set(0, azRad, 0);
 }
 
 export function updateSunLightPosition() {
@@ -174,13 +207,14 @@ export function updateSunLightPosition() {
   const elRad = THREE.MathUtils.degToRad(preset.sunElevationDeg);
   const dist = 5.5;
   const horiz = Math.cos(elRad) * dist;
+  const center = getModelWorldPosition();
 
   keyLight.position.set(
-    modelGroup.position.x + Math.sin(azRad) * horiz,
-    Math.max(0.6, Math.sin(elRad) * dist) + modelGroup.position.y,
-    modelGroup.position.z + Math.cos(azRad) * horiz
+    center.x + Math.sin(azRad) * horiz,
+    Math.max(0.6, Math.sin(elRad) * dist) + center.y,
+    center.z + Math.cos(azRad) * horiz
   );
-  keyLight.target.position.copy(modelGroup.position);
+  keyLight.target.position.copy(center);
   keyLight.target.updateMatrixWorld();
 }
 
@@ -287,8 +321,26 @@ export function loadCustomHdri(file) {
   );
 }
 
-export function handleResize() {
-  camera.aspect = window.innerWidth / window.innerHeight;
+// Verschiebt den Bildmittelpunkt in den freien Bereich neben dem Bedienfeld
+export function updateDesktopView() {
+  if (renderer.xr.isPresenting) return;
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const panelRight = dom.ui ? dom.ui.getBoundingClientRect().right : 0;
+  const shift = w - panelRight >= MIN_FREE_VIEW_PX ? Math.round(panelRight / 2) : 0;
+
+  camera.fov = DESKTOP_FOV; // WebXR überschreibt fov während der Sitzung
+  if (shift > 0) {
+    camera.setViewOffset(w, h, -shift, 0, w, h);
+  } else {
+    camera.aspect = w / h;
+    camera.clearViewOffset();
+  }
   camera.updateProjectionMatrix();
+}
+
+export function handleResize() {
+  if (renderer.xr.isPresenting) return;
   renderer.setSize(window.innerWidth, window.innerHeight);
+  updateDesktopView();
 }

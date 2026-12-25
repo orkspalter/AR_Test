@@ -5,11 +5,14 @@ import * as THREE from 'three';
 import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
 import { CM_TO_METERS, round4, clamp01 } from './config.js';
 import { state } from './state.js';
+import { MAX_GPU_TEX } from './scene.js';
 import { isClippingActiveNow, groundClipPlane } from './ground.js';
 
 const MAX_INSCRIPTIONS = 12;
 const MAX_TEXT_LENGTH = 400;
 const MAX_IMAGE_DIM_PX = 1024;
+const MIN_FONT_PX = 6;
+const MIN_DECAL_FACING = 0.15; // Flächen, die mehr als ca. 81° abgewandt sind, bleiben frei
 const ALLOWED_MIME = new Set(['image/png', 'image/webp']);
 const SAFE_DATA_URL_RE = /^data:image\/(png|webp);base64,[A-Za-z0-9+/=]+$/;
 
@@ -52,9 +55,13 @@ export function syncInscriptionClipping() {
 // ==========================================================================
 function createTextTexture(item) {
   const style = INSCRIPTION_STYLES[item.styleKey] || INSCRIPTION_STYLES.gold;
-  const aspect = Math.max(0.2, Math.min(5, item.widthCm / Math.max(1, item.heightCm)));
-  const width = aspect >= 1 ? 1024 : Math.round(1024 * aspect);
-  const height = aspect >= 1 ? Math.round(1024 / aspect) : 1024;
+  // Canvas im exakten Seitenverhältnis der Inschrift, sonst wird die Schrift verzerrt
+  const aspect = item.widthCm / Math.max(1, item.heightCm);
+  const ratio = Math.max(aspect, 1 / aspect);
+  const longSide = Math.min(MAX_GPU_TEX, Math.max(1024, Math.round(200 * ratio)));
+  const shortSide = Math.max(1, Math.round(longSide / ratio));
+  const width = aspect >= 1 ? longSide : shortSide;
+  const height = aspect >= 1 ? shortSide : longSide;
 
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -69,12 +76,11 @@ function createTextTexture(item) {
   const maxH = height * 0.88;
 
   // Schriftgröße iterativ einpassen
-  let fontSize = Math.floor(maxH / Math.max(1, lines.length * 1.25));
-  while (fontSize > 12) {
+  let fontSize = Math.max(MIN_FONT_PX, Math.floor(maxH / Math.max(1, lines.length * 1.25)));
+  ctx.font = `600 ${fontSize}px ${fontFamily}`;
+  while (fontSize > MIN_FONT_PX && Math.max(...lines.map((l) => ctx.measureText(l).width)) > maxW) {
+    fontSize = Math.max(MIN_FONT_PX, fontSize - 2);
     ctx.font = `600 ${fontSize}px ${fontFamily}`;
-    const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
-    if (widest <= maxW) break;
-    fontSize -= 2;
   }
 
   ctx.textBaseline = 'middle';
@@ -176,6 +182,32 @@ export function computeLocalAnchorFromHit(partMesh, hitWorldPoint, hitWorldNorma
   };
 }
 
+// DecalGeometry projiziert durch das ganze Bauteil: Rückseiten und Kanten dünner Platten entfernen
+function removeAwayFacing(geometry, localNormal) {
+  const pos = geometry.attributes.position;
+  const keep = [];
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const faceNormal = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i += 3) {
+    a.fromBufferAttribute(pos, i);
+    b.fromBufferAttribute(pos, i + 1);
+    c.fromBufferAttribute(pos, i + 2);
+    THREE.Triangle.getNormal(a, b, c, faceNormal);
+    if (faceNormal.dot(localNormal) > MIN_DECAL_FACING) keep.push(i, i + 1, i + 2);
+  }
+  if (keep.length === pos.count) return;
+
+  for (const [name, attr] of Object.entries(geometry.attributes)) {
+    const filtered = new Float32Array(keep.length * attr.itemSize);
+    keep.forEach((src, dst) => {
+      for (let k = 0; k < attr.itemSize; k++) {
+        filtered[dst * attr.itemSize + k] = attr.array[src * attr.itemSize + k];
+      }
+    });
+    geometry.setAttribute(name, new THREE.BufferAttribute(filtered, attr.itemSize));
+  }
+}
+
 function buildDecalMesh(item, part) {
   if (!part?.mesh?.geometry) return null;
   const partMesh = part.mesh;
@@ -198,6 +230,7 @@ function buildDecalMesh(item, part) {
   const decalGeo = new DecalGeometry(partMesh, worldPos, worldEuler, size);
   const invWorld = new THREE.Matrix4().copy(partMesh.matrixWorld).invert();
   decalGeo.applyMatrix4(invWorld);
+  removeAwayFacing(decalGeo, new THREE.Vector3(0, 0, 1).applyQuaternion(new THREE.Quaternion(...item.localQuat)));
 
   let map = null;
   if (item.type === 'text') {

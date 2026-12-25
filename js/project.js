@@ -1,7 +1,15 @@
 import * as THREE from 'three';
 import { LIGHTING_PRESETS, FINISH_PRESETS, MAX_UNDO_STEPS, round4, slugifyFilename } from './config.js';
 import { state, dom } from './state.js';
-import { modelGroup, applyLightingPreset, applyDesktopBackground, updateSunLightPosition } from './scene.js';
+import {
+  modelGroup,
+  applyLightingPreset,
+  applyDesktopBackground,
+  updateSunLightPosition,
+  getModelWorldTransform,
+  releaseModelGrab,
+  setModelUpright
+} from './scene.js';
 import {
   updateModelGroundPosition,
   rebuildSlopeMarkers,
@@ -18,8 +26,10 @@ import {
   setDimFrameVisible
 } from './models.js';
 import {
-  loadImageAsTexture,
-  disposeTextureIfUnused,
+  TEXTURE_SLOTS,
+  assignTexture,
+  loadTextureFromSource,
+  resetPartMaterial,
   updateMaterialLabel,
   updateMetricUVsForPart,
   applyFinishToParts,
@@ -83,10 +93,11 @@ export function updateUndoButton() {
 }
 
 function captureSnapshot(label) {
+  const { position, rotation } = getModelWorldTransform();
   return {
     label,
-    modelPosition: [modelGroup.position.x, modelGroup.position.y, modelGroup.position.z],
-    modelRotation: [modelGroup.rotation.x, modelGroup.rotation.y, modelGroup.rotation.z],
+    modelPosition: [position.x, position.y, position.z],
+    modelRotation: [rotation.x, rotation.y, rotation.z],
     selectedPartIndex: state.selectedPartIndex,
     sinkDepthMeters: state.sinkDepthMeters,
     groundClipEnabled: state.groundClipEnabled,
@@ -96,17 +107,15 @@ function captureSnapshot(label) {
       anchor: [state.groundAnchor.x, state.groundAnchor.y, state.groundAnchor.z],
       angleDeg: state.slopeAngleDeg,
       gradePct: state.slopeGradePct,
-      points: state.slopePoints.map(p => [p.x, p.y, p.z])
+      points: state.activeSlopePoints.map(p => [p.x, p.y, p.z])
     },
     parts: state.modelParts.map(p => ({
       libraryIndex: p.libraryIndex,
       libraryKey: p.libraryKey,
       hasManualColor: p.hasManualColor,
-      manualColorFile: p.manualColorFile || null,
       hasManualNormal: p.hasManualNormal,
-      manualNormalFile: p.manualNormalFile || null,
       hasManualRoughness: p.hasManualRoughness,
-      manualRoughnessFile: p.manualRoughnessFile || null,
+      textureSources: { ...p.textureSources },
       baseLabel: p.baseLabel,
       normalLabel: p.normalLabel,
       roughnessLabel: p.roughnessLabel,
@@ -131,6 +140,21 @@ export function clearUndoHistory() {
   updateUndoButton();
 }
 
+async function restorePartTextures(part, sp, token) {
+  const slots = TEXTURE_SLOTS.filter(slot => part.textureSources[slot] !== sp.textureSources[slot]);
+  const results = await Promise.allSettled(slots.map(slot => (
+    sp.textureSources[slot] ? loadTextureFromSource(sp.textureSources[slot], slot, sp.wrapMode) : null
+  )));
+
+  const failed = results.find(r => r.status === 'rejected');
+  if (failed || token !== state.materialLoadToken) {
+    results.forEach(r => r.value?.tex.dispose());
+    if (failed && token === state.materialLoadToken) throw failed.reason;
+    return;
+  }
+  slots.forEach((slot, i) => assignTexture(part, slot, results[i].value?.tex ?? null, sp.textureSources[slot]));
+}
+
 export async function undoLastAction() {
   if (state.undoInProgress || state.undoStack.length === 0) return;
   const snap = state.undoStack.pop();
@@ -147,15 +171,20 @@ export async function undoLastAction() {
       state.groundAnchor.set(snap.slopeState.anchor[0], snap.slopeState.anchor[1], snap.slopeState.anchor[2]);
       state.slopeAngleDeg = snap.slopeState.angleDeg || 0;
       state.slopeGradePct = snap.slopeState.gradePct || 0;
-      state.slopePoints = (snap.slopeState.points || []).map(arr => new THREE.Vector3(arr[0], arr[1], arr[2]));
+      state.activeSlopePoints = (snap.slopeState.points || []).map(arr => new THREE.Vector3(arr[0], arr[1], arr[2]));
+      state.slopePoints = state.activeSlopePoints.map(p => p.clone());
       rebuildSlopeMarkers();
     }
     state.sinkDepthMeters = typeof snap.sinkDepthMeters === 'number' ? snap.sinkDepthMeters : 0;
     if (typeof snap.groundClipEnabled === 'boolean') state.groundClipEnabled = snap.groundClipEnabled;
 
+    releaseModelGrab();
     modelGroup.position.set(snap.modelPosition[0], snap.modelPosition[1], snap.modelPosition[2]);
     modelGroup.rotation.set(snap.modelRotation[0], snap.modelRotation[1], snap.modelRotation[2]);
-    if (state.plumbLockEnabled) updateModelGroundPosition();
+    if (state.plumbLockEnabled) {
+      setModelUpright();
+      updateModelGroundPosition();
+    }
 
     const count = Math.min(state.modelParts.length, snap.parts.length);
     for (let i = 0; i < count; i++) {
@@ -163,82 +192,18 @@ export async function undoLastAction() {
       const part = state.modelParts[i];
       const sp = snap.parts[i];
 
-      const matChanged = (
-        part.libraryKey !== sp.libraryKey ||
-        part.libraryIndex !== sp.libraryIndex ||
-        part.hasManualColor !== sp.hasManualColor ||
-        part.manualColorFile !== sp.manualColorFile ||
-        part.hasManualNormal !== sp.hasManualNormal ||
-        part.manualNormalFile !== sp.manualNormalFile ||
-        part.hasManualRoughness !== sp.hasManualRoughness ||
-        part.manualRoughnessFile !== sp.manualRoughnessFile
-      );
-
-      if (matChanged) {
-        if (!sp.hasManualColor && !sp.hasManualNormal && !sp.hasManualRoughness && sp.libraryKey) {
-          const libIdx = findLibraryIndexForSavedPart(sp);
-          if (libIdx >= 0) {
-            await applyLibraryPresetToParts(libIdx, [part], myToken);
-          }
-        } else {
-          if (part.hasManualColor !== sp.hasManualColor || part.manualColorFile !== sp.manualColorFile || (!sp.hasManualColor && part.libraryKey !== sp.libraryKey)) {
-            if (sp.hasManualColor && sp.manualColorFile) {
-              const res = await loadImageAsTexture(URL.createObjectURL(sp.manualColorFile), true, sp.wrapMode, true);
-              if (myToken !== state.materialLoadToken) { res.tex.dispose(); break; }
-              const old = part.material.map;
-              part.material.color.setHex(0xe5e5e5);
-              part.material.map = res.tex;
-              disposeTextureIfUnused(old);
-            } else {
-              const old = part.material.map;
-              part.material.map = null;
-              part.material.color.setHex(0x9e9b95);
-              disposeTextureIfUnused(old);
-            }
-          }
-          if (part.hasManualNormal !== sp.hasManualNormal || part.manualNormalFile !== sp.manualNormalFile || part.libraryKey !== sp.libraryKey) {
-            if (sp.hasManualNormal && sp.manualNormalFile) {
-              const res = await loadImageAsTexture(URL.createObjectURL(sp.manualNormalFile), false, sp.wrapMode, true);
-              if (myToken !== state.materialLoadToken) { res.tex.dispose(); break; }
-              const old = part.material.normalMap;
-              part.material.normalMap = res.tex;
-              disposeTextureIfUnused(old);
-            } else {
-              const old = part.material.normalMap;
-              part.material.normalMap = null;
-              disposeTextureIfUnused(old);
-            }
-          }
-          if (part.hasManualRoughness !== sp.hasManualRoughness || part.manualRoughnessFile !== sp.manualRoughnessFile || part.libraryKey !== sp.libraryKey) {
-            if (sp.hasManualRoughness && sp.manualRoughnessFile) {
-              const res = await loadImageAsTexture(URL.createObjectURL(sp.manualRoughnessFile), false, sp.wrapMode, true);
-              if (myToken !== state.materialLoadToken) { res.tex.dispose(); break; }
-              const old = part.material.roughnessMap;
-              part.material.roughnessMap = res.tex;
-              disposeTextureIfUnused(old);
-            } else {
-              const old = part.material.roughnessMap;
-              part.material.roughnessMap = null;
-              disposeTextureIfUnused(old);
-            }
-          }
-          part.libraryIndex = sp.libraryIndex;
-          part.libraryKey = sp.libraryKey;
-          part.hasManualColor = sp.hasManualColor;
-          part.manualColorFile = sp.manualColorFile;
-          part.hasManualNormal = sp.hasManualNormal;
-          part.manualNormalFile = sp.manualNormalFile;
-          part.hasManualRoughness = sp.hasManualRoughness;
-          part.manualRoughnessFile = sp.manualRoughnessFile;
-          part.baseLabel = sp.baseLabel;
-          part.normalLabel = sp.normalLabel;
-          part.roughnessLabel = sp.roughnessLabel;
-          updateMaterialLabel(part);
-          part.material.needsUpdate = true;
-        }
-      }
-
+      await restorePartTextures(part, sp, myToken);
       if (myToken !== state.materialLoadToken) break;
+
+      part.libraryIndex = sp.libraryIndex;
+      part.libraryKey = sp.libraryKey;
+      part.hasManualColor = sp.hasManualColor;
+      part.hasManualNormal = sp.hasManualNormal;
+      part.hasManualRoughness = sp.hasManualRoughness;
+      part.baseLabel = sp.baseLabel;
+      part.normalLabel = sp.normalLabel;
+      part.roughnessLabel = sp.roughnessLabel;
+      updateMaterialLabel(part);
 
       part.wrapMode = sp.wrapMode;
       [part.material.map, part.material.normalMap, part.material.roughnessMap].forEach(tex => {
@@ -278,6 +243,7 @@ export async function undoLastAction() {
 
 export function saveProjectFile() {
   const dims = getOrientedDimensionsCm();
+  const { position, rotation } = getModelWorldTransform();
   const projectData = {
     format: 'naturstein-ar-projekt',
     version: 2,
@@ -295,8 +261,8 @@ export function saveProjectFile() {
       }
     },
     transform: {
-      modelPosition: [round4(modelGroup.position.x), round4(modelGroup.position.y), round4(modelGroup.position.z)],
-      modelRotation: [round4(modelGroup.rotation.x), round4(modelGroup.rotation.y), round4(modelGroup.rotation.z)],
+      modelPosition: [round4(position.x), round4(position.y), round4(position.z)],
+      modelRotation: [round4(rotation.x), round4(rotation.y), round4(rotation.z)],
       sinkDepthMeters: round4(state.sinkDepthMeters),
       groundClipEnabled: state.groundClipEnabled,
       slopeState: {
@@ -305,7 +271,7 @@ export function saveProjectFile() {
         anchor: [round4(state.groundAnchor.x), round4(state.groundAnchor.y), round4(state.groundAnchor.z)],
         angleDeg: Math.round(state.slopeAngleDeg * 10) / 10,
         gradePct: Math.round(state.slopeGradePct * 10) / 10,
-        points: state.slopePoints.map(p => [round4(p.x), round4(p.y), round4(p.z)])
+        points: state.activeSlopePoints.map(p => [round4(p.x), round4(p.y), round4(p.z)])
       }
     },
     settings: {
@@ -351,6 +317,22 @@ export function saveProjectFile() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 
   showProjectNotice(`Projekt gespeichert: ${a.download}`);
+}
+
+const isVec3 = (v) => Array.isArray(v) && v.length === 3 && v.every(n => Number.isFinite(n));
+
+function parseSlopeState(raw) {
+  if (!isVec3(raw.normal) || !isVec3(raw.anchor)) return null;
+  const normal = new THREE.Vector3(...raw.normal).normalize();
+  if (normal.y < 0.05) return null;
+  const angleRad = Math.acos(Math.min(1, normal.y));
+  return {
+    normal,
+    anchor: new THREE.Vector3(...raw.anchor),
+    angleDeg: THREE.MathUtils.radToDeg(angleRad),
+    gradePct: Math.tan(angleRad) * 100,
+    points: (Array.isArray(raw.points) ? raw.points : []).filter(isVec3).map(p => new THREE.Vector3(...p))
+  };
 }
 
 export async function loadProjectFromFile(file) {
@@ -425,15 +407,20 @@ export async function loadProjectFromFile(file) {
   }
 
   if (data.transform) {
-    if (data.transform.slopeState && data.transform.slopeState.active) {
-      const st = data.transform.slopeState;
+    const savedSlope = data.transform.slopeState?.active ? data.transform.slopeState : null;
+    const slope = savedSlope ? parseSlopeState(savedSlope) : null;
+    if (savedSlope && !slope) {
+      warnings.push('Gefälledaten sind unvollständig – Boden wurde eben gesetzt.');
+    }
+    if (slope) {
       state.slopeActive = true;
       state.slopeCalibrationActive = false;
-      state.groundNormal.set(st.normal[0], st.normal[1], st.normal[2]).normalize();
-      state.groundAnchor.set(st.anchor[0], st.anchor[1], st.anchor[2]);
-      state.slopeAngleDeg = st.angleDeg || 0;
-      state.slopeGradePct = st.gradePct || 0;
-      state.slopePoints = (st.points || []).map(arr => new THREE.Vector3(arr[0], arr[1], arr[2]));
+      state.groundNormal.copy(slope.normal);
+      state.groundAnchor.copy(slope.anchor);
+      state.slopeAngleDeg = slope.angleDeg;
+      state.slopeGradePct = slope.gradePct;
+      state.activeSlopePoints = slope.points;
+      state.slopePoints = slope.points.map(p => p.clone());
       rebuildSlopeMarkers();
     } else {
       resetSlope(false);
@@ -444,21 +431,13 @@ export async function loadProjectFromFile(file) {
     if (typeof data.transform.groundClipEnabled === 'boolean') {
       state.groundClipEnabled = data.transform.groundClipEnabled;
     }
-    if (Array.isArray(data.transform.modelPosition) && data.transform.modelPosition.length === 3) {
-      modelGroup.position.set(
-        data.transform.modelPosition[0],
-        data.transform.modelPosition[1],
-        data.transform.modelPosition[2]
-      );
+    releaseModelGrab();
+    if (isVec3(data.transform.modelPosition)) modelGroup.position.set(...data.transform.modelPosition);
+    if (isVec3(data.transform.modelRotation)) modelGroup.rotation.set(...data.transform.modelRotation);
+    if (state.plumbLockEnabled) {
+      setModelUpright();
+      updateModelGroundPosition();
     }
-    if (Array.isArray(data.transform.modelRotation) && data.transform.modelRotation.length === 3) {
-      modelGroup.rotation.set(
-        state.plumbLockEnabled ? 0 : data.transform.modelRotation[0],
-        data.transform.modelRotation[1],
-        state.plumbLockEnabled ? 0 : data.transform.modelRotation[2]
-      );
-    }
-    if (state.plumbLockEnabled) updateModelGroundPosition();
     syncSlopeUI();
     updateFloorAlignment();
     updateSunLightPosition();
@@ -470,6 +449,7 @@ export async function loadProjectFromFile(file) {
 
   for (const savedPart of data.parts) {
     if (myToken !== state.materialLoadToken) return;
+    if (!savedPart || typeof savedPart !== 'object') continue;
 
     let targetIdx = state.modelParts.findIndex((p, idx) => !usedPartIndices.has(idx) && p.name === savedPart.name);
     if (targetIdx < 0 && typeof savedPart.index === 'number' && savedPart.index >= 0 && savedPart.index < state.modelParts.length && !usedPartIndices.has(savedPart.index)) {
@@ -482,6 +462,9 @@ export async function loadProjectFromFile(file) {
 
     usedPartIndices.add(targetIdx);
     const targetPart = state.modelParts[targetIdx];
+
+    // Texturen des vorherigen Projekts dürfen nicht stehen bleiben
+    resetPartMaterial(targetPart);
 
     if (savedPart.hasManualColor) {
       warnings.push(`Manuelle Color-Map für „${targetPart.name}“ (${savedPart.baseLabel || 'unbekannt'}) bitte erneut laden.`);
