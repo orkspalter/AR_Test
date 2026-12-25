@@ -28,7 +28,19 @@ import {
   updateSlopeVisuals,
   recordSlopePoint
 } from './ground.js';
-import { updateArHud, updateArLegend, toggleArLegend, repositionArPanel, beginArPanel, endArPanel } from './hud.js';
+import {
+  updateArHud,
+  updateArLegend,
+  toggleArLegend,
+  repositionArPanel,
+  beginArPanel,
+  endArPanel,
+  arPanelGroup,
+  getPanelTargets,
+  setPanelHandleState,
+  moveArPanel,
+  rememberPanelPlacement
+} from './hud.js';
 import {
   refreshPartEmissive,
   flashSelectedParts,
@@ -54,6 +66,11 @@ let grabStartModelYaw = 0;
 
 const xrRaycaster = new THREE.Raycaster();
 const xrTempMatrix = new THREE.Matrix4();
+
+// Gegriffene Legenden-Tafel: { index, button, distance, localPoint }
+const PANEL_MIN_DISTANCE_M = 0.6;
+const PANEL_MAX_DISTANCE_M = 5;
+let panelGrab = null;
 
 let prevRightA = false;
 let prevRightB = false;
@@ -137,6 +154,7 @@ export async function startXRSession() {
       leftYHoldStartTime = 0;
       leftYHoldFired = false;
       triggerStates.forEach(st => { st.held = false; st.holdFired = false; });
+      endPanelGrab();
       endArPanel();
       if (state.grabbedBy !== null) {
         releaseModelGrab();
@@ -194,6 +212,63 @@ function performTriggerReset() {
   updateArHud();
 }
 
+function aimRayFromController(i) {
+  const ctrl = controllers[i];
+  ctrl.updateWorldMatrix(true, false);
+  xrTempMatrix.identity().extractRotation(ctrl.matrixWorld);
+  xrRaycaster.ray.origin.setFromMatrixPosition(ctrl.matrixWorld);
+  xrRaycaster.ray.direction.set(0, 0, -1).applyMatrix4(xrTempMatrix);
+}
+
+function findModelHit() {
+  const hits = xrRaycaster.intersectObjects(state.modelParts.map(p => p.mesh), false);
+  const clipActive = isClippingActiveNow();
+  return hits.find(h => !clipActive || groundClipPlane.distanceToPoint(h.point) >= -0.002) ?? null;
+}
+
+// Treffer auf der Legenden-Tafel, sofern das Modell nicht davor steht
+function findPanelHit() {
+  const targets = getPanelTargets();
+  if (targets.length === 0) return null;
+  const hit = xrRaycaster.intersectObjects(targets, false)[0];
+  if (!hit) return null;
+  const modelHit = findModelHit();
+  return modelHit && modelHit.distance < hit.distance ? null : hit;
+}
+
+// Liefert true, wenn der Controller auf die Tafel zeigt (dann nicht das Modell greifen oder absetzen)
+function tryStartPanelGrab(i, button) {
+  aimRayFromController(i);
+  const hit = findPanelHit();
+  if (!hit) return false;
+  if (!panelGrab) {
+    panelGrab = {
+      index: i,
+      button,
+      distance: hit.distance,
+      localPoint: arPanelGroup.worldToLocal(hit.point.clone())
+    };
+  }
+  return true;
+}
+
+function endPanelGrab() {
+  if (!panelGrab) return;
+  panelGrab = null;
+  if (arPanelGroup.visible) rememberPanelPlacement(renderer.xr.getCamera());
+}
+
+function updatePanelGrab() {
+  if (!panelGrab) return;
+  if (!arPanelGroup.visible) {
+    panelGrab = null;
+    return;
+  }
+  aimRayFromController(panelGrab.index);
+  const target = xrRaycaster.ray.at(panelGrab.distance, new THREE.Vector3());
+  moveArPanel(renderer.xr.getCamera(), target, panelGrab.localPoint);
+}
+
 export function setupXRControllers() {
   if (controllers.length > 0) return;
 
@@ -238,6 +313,7 @@ export function setupXRControllers() {
 
     controller.addEventListener('disconnected', () => {
       controller.userData.handedness = '';
+      if (panelGrab?.index === i) endPanelGrab();
       triggerStates[i].held = false;
       triggerStates[i].holdFired = false;
       lasers[i].line.visible = false;
@@ -245,6 +321,7 @@ export function setupXRControllers() {
     });
 
     grip.addEventListener('squeezestart', () => {
+      if (tryStartPanelGrab(i, 'squeeze')) return;
       if (state.positionLocked) {
         dom.statusLine.textContent = 'Position ist GESPERRT – Greifen blockiert.';
         updateArHud();
@@ -265,6 +342,7 @@ export function setupXRControllers() {
     });
 
     grip.addEventListener('squeezeend', () => {
+      if (panelGrab?.index === i && panelGrab.button === 'squeeze') endPanelGrab();
       if (state.grabbedBy === i) {
         releaseModelGrab();
       }
@@ -281,10 +359,13 @@ export function setupXRControllers() {
         const tipPos = new THREE.Vector3();
         grip.getWorldPosition(tipPos);
         recordSlopePoint(tipPos);
+      } else if (tryStartPanelGrab(i, 'select')) {
+        st.holdFired = true;
       }
     });
 
     controller.addEventListener('selectend', () => {
+      if (panelGrab?.index === i && panelGrab.button === 'select') endPanelGrab();
       const st = triggerStates[i];
       if (!st.held) return;
       const wasHandled = st.holdFired;
@@ -344,43 +425,39 @@ export function updateLaserAndHover() {
 
   tipDots.forEach(dot => { dot.visible = presenting && state.slopeCalibrationActive; });
 
+  updatePanelGrab();
+  const modelLaserActive = presenting && !state.slopeCalibrationActive && state.modelParts.length > 0 && !isModelOnlyView();
   let nextHover = -1;
+  let panelHovered = false;
+
   for (let i = 0; i < 2; i++) {
     const l = lasers[i];
-    if (!presenting || i !== activeLaserIdx || state.slopeCalibrationActive || state.modelParts.length === 0 || isModelOnlyView()) {
-      l.line.visible = false;
-      l.dot.visible = false;
-      continue;
+    let panelDistance = null;
+    let modelHit = null;
+    if (presenting) {
+      aimRayFromController(i);
+      if (panelGrab?.index === i) panelDistance = panelGrab.distance;
+      else panelDistance = findPanelHit()?.distance ?? null;
     }
+    const showsModelLaser = modelLaserActive && i === activeLaserIdx;
+    if (panelDistance !== null) panelHovered = true;
+    else if (showsModelLaser) modelHit = findModelHit();
 
-    const ctrl = controllers[i];
-    xrTempMatrix.identity().extractRotation(ctrl.matrixWorld);
-    xrRaycaster.ray.origin.setFromMatrixPosition(ctrl.matrixWorld);
-    xrRaycaster.ray.direction.set(0, 0, -1).applyMatrix4(xrTempMatrix);
+    l.line.visible = panelDistance !== null || showsModelLaser;
+    l.dot.visible = panelDistance !== null || modelHit !== null;
+    if (!l.line.visible) continue;
 
-    const hits = xrRaycaster.intersectObjects(state.modelParts.map(p => p.mesh), false);
-    const clipActive = isClippingActiveNow();
-    const validHit = hits.find(h => !clipActive || groundClipPlane.distanceToPoint(h.point) >= -0.002);
-
-    l.line.visible = true;
+    const hasTarget = l.dot.visible;
+    const dist = hasTarget ? Math.max(0.05, panelDistance ?? modelHit.distance) : 3.0;
     const posAttr = l.line.geometry.attributes.position;
-    if (validHit) {
-      const dist = Math.max(0.05, validHit.distance);
-      posAttr.setXYZ(1, 0, 0, -dist);
-      posAttr.needsUpdate = true;
-      l.lineMat.opacity = 0.92;
-      l.lineMat.color.setHex(0x00d2ff);
-      l.dot.visible = true;
-      l.dot.position.set(0, 0, -dist);
-      nextHover = state.modelParts.findIndex(p => p.mesh === validHit.object);
-    } else {
-      posAttr.setXYZ(1, 0, 0, -3.0);
-      posAttr.needsUpdate = true;
-      l.lineMat.opacity = 0.30;
-      l.lineMat.color.setHex(0x74b9ff);
-      l.dot.visible = false;
-    }
+    posAttr.setXYZ(1, 0, 0, -dist);
+    posAttr.needsUpdate = true;
+    l.dot.position.set(0, 0, -dist);
+    l.lineMat.opacity = hasTarget ? 0.92 : 0.30;
+    l.lineMat.color.setHex(panelDistance !== null ? 0x7bed9f : (hasTarget ? 0x00d2ff : 0x74b9ff));
+    if (modelHit) nextHover = state.modelParts.findIndex(p => p.mesh === modelHit.object);
   }
+  setPanelHandleState(panelGrab ? 'grabbed' : (panelHovered ? 'hover' : 'idle'));
 
   if (nextHover !== state.hoveredPartIndex) {
     state.hoveredPartIndex = nextHover;
@@ -447,12 +524,19 @@ export function handleXRGamepads(dt) {
     const axY = gp.axes.length >= 4 ? gp.axes[3] : (gp.axes[1] || 0);
     const deadzone = 0.15;
 
+    // Stick des haltenden Controllers steuert den Abstand der Tafel statt Kachelgröße / Drehung
+    const holdsPanel = panelGrab !== null && controllers[panelGrab.index].userData.handedness === source.handedness;
+    if (holdsPanel && Math.abs(axY) > deadzone) {
+      panelGrab.distance = Math.min(PANEL_MAX_DISTANCE_M,
+        Math.max(PANEL_MIN_DISTANCE_M, panelGrab.distance * (1 - axY * 1.2 * dt)));
+    }
+
     if (source.handedness === 'left') {
       if ((gp.buttons[3] && gp.buttons[3].pressed) || (gp.buttons[2] && gp.buttons[2].pressed)) {
         leftStickClick = true;
       }
       const dominantAxis = Math.abs(axY) >= Math.abs(axX) ? -axY : axX;
-      if (!leftStickClick && Math.abs(dominantAxis) > deadzone) {
+      if (!holdsPanel && !leftStickClick && Math.abs(dominantAxis) > deadzone) {
         leftStickMoving = true;
         if (!state.leftStickUndoSaved) {
           pushUndoSnapshot('Kachelgröße geändert');
@@ -464,7 +548,7 @@ export function handleXRGamepads(dt) {
       if (gp.buttons[4] && gp.buttons[4].pressed) leftX = true;
       if (gp.buttons[5] && gp.buttons[5].pressed) leftY = true;
     } else if (source.handedness === 'right') {
-      if (state.grabbedBy === null && !state.positionLocked) {
+      if (!holdsPanel && state.grabbedBy === null && !state.positionLocked) {
         if (Math.abs(axX) > deadzone || (!state.plumbLockEnabled && Math.abs(axY) > deadzone)) {
           rightStickMoving = true;
           if (!state.rightStickUndoSaved) {

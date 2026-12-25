@@ -44,27 +44,72 @@ arLegendMesh.position.set(0, 0.12, 0);
 arLegendMesh.renderOrder = 1000;
 arLegendMesh.visible = state.arLegendVisible;
 
-// Legende und Infoleiste stehen als gemeinsame Tafel fest im Raum: links neben der Blickrichtung,
+// Legende und Infoleiste stehen als gemeinsame, greifbare Tafel fest im Raum: anfangs links neben der Blickrichtung,
 // damit sie weder zu nah am Auge ist noch vor dem Modell hängt.
-const PANEL_DISTANCE_M = 1.7;
-const PANEL_SIDE_ANGLE = THREE.MathUtils.degToRad(30);
-const PANEL_BELOW_EYES_M = 0.1;
+const PANEL_MAX_SIDE_ANGLE = THREE.MathUtils.degToRad(60);
 const UP_AXIS = new THREE.Vector3(0, 1, 0);
 
+// Platz relativ zum Nutzer; nach dem Verschieben gilt der zuletzt gewählte Platz
+const panelPlacement = { distance: 1.7, sideAngle: THREE.MathUtils.degToRad(30), height: -0.1 };
+let panelMovedByUser = false;
+
+const PANEL_HANDLE_STYLES = {
+  idle: { color: 0xffffff, opacity: 0.45 },
+  hover: { color: 0x7bed9f, opacity: 0.9 },
+  grabbed: { color: 0xffa502, opacity: 1.0 }
+};
+const arPanelHandle = new THREE.Mesh(
+  new THREE.CapsuleGeometry(0.014, 0.36, 4, 12),
+  new THREE.MeshBasicMaterial({ transparent: true, ...PANEL_HANDLE_STYLES.idle })
+);
+arPanelHandle.rotation.z = Math.PI / 2;
+arPanelHandle.position.set(0, -0.72, 0);
+
 export const arPanelGroup = new THREE.Group();
-arPanelGroup.add(arLegendMesh, arHudMesh);
+arPanelGroup.add(arLegendMesh, arHudMesh, arPanelHandle);
 arPanelGroup.visible = false;
 let dimFrameHiddenByLegend = false;
 
-function placeArPanel(xrCam) {
+export function setPanelHandleState(key) {
+  const style = PANEL_HANDLE_STYLES[key];
+  arPanelHandle.material.color.setHex(style.color);
+  arPanelHandle.material.opacity = style.opacity;
+}
+
+export function getPanelTargets() {
+  return arPanelGroup.visible ? arPanelGroup.children.filter(mesh => mesh.visible) : [];
+}
+
+function getFlatViewDirection(xrCam) {
   const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(xrCam.quaternion);
   dir.y = 0;
   if (dir.lengthSq() < 1e-5) dir.set(0, 0, -1);
-  dir.normalize().applyAxisAngle(UP_AXIS, PANEL_SIDE_ANGLE);
+  return dir.normalize();
+}
 
-  arPanelGroup.position.copy(xrCam.position).addScaledVector(dir, PANEL_DISTANCE_M);
-  arPanelGroup.position.y -= PANEL_BELOW_EYES_M;
-  arPanelGroup.lookAt(xrCam.position.x, arPanelGroup.position.y, xrCam.position.z);
+function placeArPanel(xrCam) {
+  const dir = getFlatViewDirection(xrCam).applyAxisAngle(UP_AXIS, panelPlacement.sideAngle);
+  arPanelGroup.position.copy(xrCam.position).addScaledVector(dir, panelPlacement.distance);
+  arPanelGroup.position.y += panelPlacement.height;
+  arPanelGroup.lookAt(xrCam.position);
+  arPanelGroup.updateMatrixWorld(true);
+}
+
+// Hält den gegriffenen Punkt der Tafel am Laser und dreht sie dabei zum Nutzer
+export function moveArPanel(xrCam, targetPoint, localGrabPoint) {
+  arPanelGroup.lookAt(xrCam.position);
+  arPanelGroup.position.copy(localGrabPoint).applyQuaternion(arPanelGroup.quaternion).negate().add(targetPoint);
+  arPanelGroup.updateMatrixWorld(true);
+}
+
+export function rememberPanelPlacement(xrCam) {
+  const rel = arPanelGroup.position.clone().sub(xrCam.position);
+  const view = getFlatViewDirection(xrCam);
+  const angle = Math.atan2(rel.x * view.z - rel.z * view.x, rel.x * view.x + rel.z * view.z);
+  panelPlacement.sideAngle = THREE.MathUtils.clamp(angle, -PANEL_MAX_SIDE_ANGLE, PANEL_MAX_SIDE_ANGLE);
+  panelPlacement.distance = Math.max(0.5, Math.hypot(rel.x, rel.z));
+  panelPlacement.height = rel.y;
+  panelMovedByUser = true;
 }
 
 // Pro XR-Frame: Tafel beim Einblenden vor dem Nutzer platzieren. Während der Gefällemessung
@@ -80,8 +125,9 @@ export function updateArPanel(xrCam) {
   arLegendMesh.visible = state.arLegendVisible;
 }
 
+// Beim Absetzen des Modells mitnehmen, außer der Nutzer hat die Tafel selbst platziert
 export function repositionArPanel(xrCam) {
-  if (arPanelGroup.visible) placeArPanel(xrCam);
+  if (arPanelGroup.visible && !panelMovedByUser) placeArPanel(xrCam);
 }
 
 function restoreDimFrame() {
@@ -191,6 +237,7 @@ export function updateArLegend() {
   drawSection('BEIDE CONTROLLER', '#7bed9f', [
     ['Grip (Seitentaste halten)', gripText],
     ['Trigger (0,6 s / Doppelklick)', 'Modell 1,2 m vor dir absetzen (Schutz gegen Fehlklick)'],
+    ['Diese Tafel verschieben', 'Anvisieren, Grip oder Trigger halten | Stick hoch / runter: Abstand'],
     ['3-Punkt-Gefälle (Menü)', '3 Bodenpunkte mit Controller-Spitze + Trigger antippen']
   ], nextY);
 
