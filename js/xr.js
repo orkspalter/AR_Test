@@ -79,10 +79,10 @@ const LOCKED_HOLD_LABEL = 'Position ist GESPERRT';
 // Tasten mit Doppelbelegung: kurz drücken / 0,6 s halten
 const holdButtons = {
   leftY: { pressed: false, startTime: 0, fired: false, label: '' },
-  rightA: { pressed: false, startTime: 0, fired: false, label: '' }
+  rightB: { pressed: false, startTime: 0, fired: false, label: '' }
 };
 
-let prevRightB = false;
+let prevRightA = false;
 let prevRightStickClick = false;
 let prevLeftStickClick = false;
 let prevLeftX = false;
@@ -214,7 +214,7 @@ function getRightControllerIndex() {
   return controllers.findIndex(c => c.userData.handedness === 'right');
 }
 
-// Trigger-Anzeige („Reset…“ oder „Position ist GESPERRT“) im Unterschied zu den Anzeigen der Tasten Y und A
+// Trigger-Anzeige („Reset…“ oder „Position ist GESPERRT“) im Unterschied zu den Anzeigen der Tasten mit Doppelbelegung
 function isTriggerHoldLabel() {
   return state.hudHoldLabel === RESET_HOLD_LABEL || state.hudHoldLabel === LOCKED_HOLD_LABEL;
 }
@@ -568,6 +568,12 @@ function updateHoldButton(btn, pressed, holdLabel, onShort, onHold) {
   btn.pressed = pressed;
 }
 
+function selectNextFinish() {
+  const primary = getPrimaryPart();
+  if (!primary) return;
+  applyFinish(finishKeys[(finishKeys.indexOf(primary.finishKey) + 1) % finishKeys.length]);
+}
+
 // Kurze Vibration als Rückmeldung, auch wenn Legende und Infoleiste ausgeblendet sind
 function pulseController(gamepad) {
   gamepad?.hapticActuators?.[0]?.pulse?.(0.6, 80)?.catch?.(() => {});
@@ -645,14 +651,7 @@ export function handleXRGamepads(dt) {
 
   if (leftStickClick && !prevLeftStickClick) toggleArLegend();
   if (rightStickClick && !prevRightStickClick) selectNextPart();
-  if (rightB && !prevRightB) {
-    const primary = getPrimaryPart();
-    if (primary) {
-      const curIdx = finishKeys.indexOf(primary.finishKey);
-      const nextIndex = (curIdx + 1) % finishKeys.length;
-      applyFinish(finishKeys[nextIndex]);
-    }
-  }
+  if (rightA && !prevRightA) rotateUVGrain(45);
   if (leftX && !prevLeftX) setDimFrameVisible(!state.dimFrameVisible);
 
   // Taste Y (Steam Frame: Steuerkreuz oben / links / rechts): kurz = nächstes Material | 0,6 s halten = Rückgängig (Undo)
@@ -660,15 +659,15 @@ export function handleXRGamepads(dt) {
     if (state.stoneLibrary.length > 0) applyLibraryPreset(state.currentLibIndex + 1);
   }, undoLastAction);
 
-  // Taste A: kurz = Maserung +45° | 0,6 s halten = Lotrecht / Frei im Raum
-  updateHoldButton(holdButtons.rightA, rightA, `Halten für „${state.plumbLockEnabled ? 'Frei im Raum' : 'Lotrecht'}“...`, () => rotateUVGrain(45), () => {
+  // Taste B (Steam Frame: auch X und Y): kurz = nächste Bearbeitung | 0,6 s halten = Lotrecht / Frei im Raum
+  updateHoldButton(holdButtons.rightB, rightB, `Halten für „${state.plumbLockEnabled ? 'Frei im Raum' : 'Lotrecht'}“...`, selectNextFinish, () => {
     const wasPlumb = state.plumbLockEnabled;
     togglePlacementMode();
     if (state.plumbLockEnabled !== wasPlumb) pulseController(rightGamepad);
   });
 
   prevLeftStickClick = leftStickClick;
-  prevRightB = rightB;
+  prevRightA = rightA;
   prevRightStickClick = rightStickClick;
   prevLeftX = leftX;
 }
