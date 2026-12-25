@@ -224,8 +224,8 @@ export function updateArLegend() {
     ['R-Stick (Links / Rechts)', 'Modell drehen (gesperrt, wenn Position GESPERRT)'],
     ['R-Stick (Hoch / Runter)', 'Modell neigen (nur im Modus „Frei im Raum“)'],
     ['R-Klick (Stick drücken)', 'Aktives Bauteil der Reihe nach wechseln'],
-    ['Taste A (kurz / 0,6 s)', 'Kurz: Maserung +45° | 0,6 s halten: Lotrecht ↔ Frei im Raum'],
-    ['Taste B (auch X / Y)', 'Bearbeitung: Poliert → Satiniert → Spaltrau → PBR 1:1']
+    ['Taste A', 'Maserung (UV-Ausrichtung) um +45° drehen'],
+    ['Taste Y (auch X / B)', 'Kurz: Nächste Bearbeitung | 0,6 s halten: Lotrecht ↔ Frei im Raum']
   ], nextY);
 
   const gripText = state.positionLocked
@@ -342,7 +342,7 @@ export function updateArHud() {
     ctx.fillText(laserInfo, 30, 250);
 
     ctx.fillStyle = '#a4b0be';
-    ctx.fillText('|  Trigger: Klick=Teil / 0,6s=Reset  |  Kreuz oben (0,6s): Undo  |  A: Maserung  |  B: Politur', 300, 250);
+    ctx.fillText('|  Trigger: Klick=Teil / 0,6s=Reset  |  Kreuz oben (0,6s): Undo  |  A: Maserung  |  Y: Politur', 300, 250);
   }
 
   hudTexture.needsUpdate = true;
