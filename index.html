@@ -10,8 +10,8 @@
   <script type="importmap">
     {
       "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        "three": "./lib/three/build/three.module.min.js",
+        "three/addons/": "./lib/three/addons/"
       }
     }
   </script>
@@ -268,7 +268,7 @@
         lib.textContent = 'Materialien nicht geladen';
       }
       if (errBox && !errBox.textContent) {
-        errBox.textContent = 'Hinweis: main.js oder Three.js wurde nach 10 s nicht initialisiert (Netzwerk, CDN oder Browser-Konsole prüfen).';
+        errBox.textContent = 'Hinweis: main.js oder Three.js wurde nach 10 s nicht initialisiert (Netzwerk oder Browser-Konsole prüfen).';
       }
     }, 10000);
   </script>
