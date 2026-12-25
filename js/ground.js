@@ -4,6 +4,7 @@ import { state, dom } from './state.js';
 import { scene, shadowPlane, modelGroup } from './scene.js';
 import { updateArHud, updateArLegend } from './hud.js';
 import { pushUndoSnapshot } from './project.js';
+import { syncInscriptionClipping } from './inscription.js';
 
 export const groundClipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
@@ -73,6 +74,7 @@ export function applyClippingStateToMaterials(forceUpdate = false) {
       p.material.needsUpdate = true;
     });
   }
+  syncInscriptionClipping();
 }
 
 export function updateModelGroundPosition() {

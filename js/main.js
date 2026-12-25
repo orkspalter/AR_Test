@@ -54,7 +54,8 @@ import {
   pushUndoSnapshot,
   undoLastAction,
   saveProjectFile,
-  loadProjectFromFile
+  loadProjectFromFile,
+  setOnInscriptionUISyncCallback
 } from './project.js';
 import {
   setVrKeyColorHex,
@@ -166,7 +167,7 @@ window.addEventListener('keydown', (e) => {
 
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && key === 'z') {
     e.preventDefault();
-    undoLastAction().finally(syncInscriptionUI);
+    undoLastAction();
     return;
   }
   if (!e.ctrlKey && !e.metaKey && !e.altKey && key === 'k') {
@@ -193,7 +194,7 @@ bindFileInput(dom.loadProjectInput, (file) => {
 });
 dom.closeNoticeBtn.addEventListener('click', hideProjectNotice);
 dom.undoBtn.addEventListener('click', () => {
-  undoLastAction().finally(syncInscriptionUI);
+  undoLastAction();
 });
 dom.posLockBtn.addEventListener('click', () => setPositionLocked(!state.positionLocked));
 
@@ -566,7 +567,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   if (validHit) {
     const idx = state.modelParts.findIndex((p) => p.mesh === validHit.object);
     if (idx >= 0) {
-      if (state.inscriptionPlaceMode) {
+      if (state.inscriptionPlaceMode && !state.customerMode) {
         placeInscriptionAtHit(validHit, idx);
         return;
       }
@@ -584,6 +585,7 @@ initGround();
 setupXRControllers();
 applyLightingPreset('overcast');
 setOnModelResetCallback(syncInscriptionUI);
+setOnInscriptionUISyncCallback(syncInscriptionUI);
 initInscription();
 setPartsFromGeometries([{
   name: 'Gesamtmodell',
