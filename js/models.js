@@ -480,7 +480,8 @@ export function extractMeshesFromObject3D(rootObj) {
 export function rebuildModelFromRaw() {
   if (!state.loadedModelRaw) return;
 
-  // CAD Z-Oben ist fest aktiv
+  // Intern gilt cm und Y-Oben. STL/OBJ kommen als CAD-Daten (cm, Z-Oben),
+  // GLB/GLTF laut Spezifikation in Metern mit Y-Oben.
   if (state.loadedModelRaw.type === 'stl') {
     const geom = state.loadedModelRaw.stlGeom.clone();
     geom.rotateX(-Math.PI / 2);
@@ -493,7 +494,8 @@ export function rebuildModelFromRaw() {
     const overallBox = new THREE.Box3();
     const clonedParts = state.loadedModelRaw.partList.map(item => {
       const g = item.geometry.clone();
-      g.rotateX(-Math.PI / 2);
+      if (state.loadedModelRaw.isGltf) g.scale(1 / CM_TO_METERS, 1 / CM_TO_METERS, 1 / CM_TO_METERS);
+      else g.rotateX(-Math.PI / 2);
       g.computeVertexNormals();
       g.computeBoundingBox();
       overallBox.union(g.boundingBox);
@@ -620,7 +622,7 @@ export function loadModelFile(file) {
             dom.errBox.textContent = 'Keine gültigen 3D-Meshes in der GLB/GLTF-Datei gefunden.';
             return;
           }
-          commitLoadedModel({ type: 'scene', partList: validParts }, file.name);
+          commitLoadedModel({ type: 'scene', isGltf: true, partList: validParts }, file.name);
         }, (err) => {
           if (token !== modelLoadToken) return;
           dom.errBox.textContent = 'GLB-Fehler: ' + (err?.message || String(err));

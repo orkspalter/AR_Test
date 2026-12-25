@@ -45,7 +45,7 @@
     <div class="row row-compact">
       <button type="button" id="undoBtn" class="undoBtn" disabled title="Letzte Änderung rückgängig machen (Strg+Z oder Y 0,6 s halten)">Rückgängig (0/10)</button>
       <button type="button" id="posLockBtn" class="lockBtn" title="Sperrt Grip, Stick-Drehung und Trigger-Reset – Materialwechsel bleibt aktiv">Position: FREI</button>
-      <span class="badge expert-only">CAD Z-Oben fest</span>
+      <span class="badge expert-only">STL/OBJ: cm, Z oben · GLB: m, Y oben</span>
     </div>
 
     <div class="row expert-only">
@@ -56,7 +56,7 @@
 
     <!-- 3D-Modell Upload (Werkstatt) -->
     <div class="row section-divider expert-only">
-      <label class="label" for="modelInput"><strong>1. 3D-Modell (cm):</strong></label>
+      <label class="label" for="modelInput"><strong>1. 3D-Modell:</strong></label>
       <input type="file" id="modelInput" accept=".stl,.glb,.gltf,.obj,model/stl,model/gltf-binary,model/gltf+json,application/octet-stream">
       <span id="modelFileNameLabel" class="muted-note"></span>
     </div>
