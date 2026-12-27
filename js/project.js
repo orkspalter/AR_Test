@@ -42,6 +42,7 @@ import {
 } from './materials.js';
 import { MAX_VARIANTS, activateVariant, addVariant, getVariantParts, resetVariants } from './variants.js';
 import { setVrKeyColorHex, setPositionLocked } from './xr.js';
+import { loadProjectFonts, serializeUsedFonts } from './fonts.js';
 import {
   snapshotInscriptions,
   restoreInscriptions,
@@ -305,16 +306,16 @@ export async function saveProjectFile() {
   }
 }
 
-async function writeProjectArchive() {
+// Vollständiger Projektstand: data = Inhalt von projekt.json, files = Map: Datei -> Name im Archiv
+export function collectProject(libraryFiles = new Map()) {
   const fileNames = new Map(); // Datei -> Name im Archiv, jede Datei nur einmal
   const addFile = (folder, file) => {
     if (!fileNames.has(file)) fileNames.set(file, `${folder}/${fileNames.size + 1}_${file.name}`);
     return fileNames.get(file);
   };
-  const libraryFiles = await fetchLibraryTextures();
   const dims = getOrientedDimensionsCm();
   const { position, rotation } = getModelWorldTransform();
-  const projectData = {
+  const data = {
     format: 'naturstein-ar-projekt',
     version: 3,
     savedAt: new Date().toISOString(),
@@ -364,20 +365,25 @@ async function writeProjectArchive() {
       name: v.name,
       parts: getVariantParts(v).map((part, idx) => serializePart(part, idx, addFile, libraryFiles))
     })),
-    inscriptions: serializeInscriptionsForProject()
+    inscriptions: serializeInscriptionsForProject(),
+    fonts: serializeUsedFonts(addFile)
   };
+  return { data, files: fileNames };
+}
 
+async function writeProjectArchive() {
+  const { data: projectData, files } = collectProject(await fetchLibraryTextures());
   const json = new Blob([JSON.stringify(projectData, null, 2)], { type: 'application/json' });
   const blob = await createZip([
     { name: PROJECT_JSON_NAME, blob: json },
-    ...[...fileNames].map(([file, name]) => ({ name, blob: file }))
+    ...[...files].map(([file, name]) => ({ name, blob: file }))
   ]);
   const baseName = projectData.projectName || state.currentModelFileName.replace(/\.[^.]+$/, '');
   const fileName = `${slugify(baseName, 'naturstein-projekt')}.projekt.zip`;
   downloadBlob(blob, fileName);
 
   const sizeMb = (blob.size / 1024 / 1024).toFixed(1).replace('.', ',');
-  showProjectNotice(`Projekt gespeichert: ${fileName} (${sizeMb} MB, mit Modell, Texturen und Varianten)`);
+  showProjectNotice(`Projekt gespeichert: ${fileName} (${sizeMb} MB, mit Modell, Texturen, Schriften und Varianten)`);
 }
 
 const isVec3 = (v) => Array.isArray(v) && v.length === 3 && v.every(n => Number.isFinite(n));
@@ -532,13 +538,31 @@ export async function loadProjectFromFile(file) {
     data = JSON.parse(await json.text());
   } catch (err) {
     dom.errBox.textContent = `Projektdatei ungültig: ${err.message}`;
-    return;
+    return false;
   }
+  return applyProject(data, files, `Projekt „${file.name}“`);
+}
 
+let loadingProjects = 0;
+export const isProjectLoading = () => loadingProjects > 0;
+
+// files = Map: Name im Archiv -> Blob. Liefert true, wenn das Projekt vollständig angewendet wurde.
+export async function applyProject(data, files, title) {
+  loadingProjects += 1;
+  try {
+    return await restoreProject(data, files, title);
+  } finally {
+    loadingProjects -= 1;
+  }
+}
+
+async function restoreProject(data, files, title) {
+  dom.errBox.textContent = '';
+  hideProjectNotice();
   const savedVariants = readSavedVariants(data);
   if (!savedVariants) {
     dom.errBox.textContent = 'Projektdatei hat nicht das erwartete Format.';
-    return;
+    return false;
   }
 
   const openedFiles = new Map();
@@ -553,7 +577,7 @@ export async function loadProjectFromFile(file) {
   };
 
   const modelFile = await openFile(data.modelInfo?.file);
-  if (modelFile && !await loadModelFile(modelFile)) return;
+  if (modelFile && !await loadModelFile(modelFile)) return false;
 
   const warnings = [];
   clearUndoHistory();
@@ -654,7 +678,7 @@ export async function loadProjectFromFile(file) {
   for (const [idx, saved] of savedVariants.entries()) {
     if (idx > 0) addVariant();
     const unmatched = await applySavedParts(saved.parts, openFile, warnings);
-    if (unmatched === null) return; // durch eine neuere Aktion abgelöst
+    if (unmatched === null) return false; // durch eine neuere Aktion abgelöst
     if (idx === 0) unmatchedParts = unmatched;
   }
   const activeIdx = savedVariants.findIndex(v => v.name === data.activeVariant);
@@ -676,19 +700,22 @@ export async function loadProjectFromFile(file) {
     setCustomerMode(data.settings.customerMode);
   }
 
+  await loadProjectFonts(data.fonts, openFile, warnings);
   try {
     await deserializeInscriptionsFromProject(data.inscriptions);
   } catch (err) {
     warnings.push(`Inschriften konnten nicht vollständig geladen werden (${err.message}).`);
   }
 
-  if (myToken !== state.materialLoadToken) return;
+  onInscriptionUISyncCallback?.();
+  if (myToken !== state.materialLoadToken) return false;
 
   syncUIWithSelectedPart();
 
   if (warnings.length > 0) {
-    showProjectNotice(`Projekt „${file.name}“ geladen – Hinweise:\n• ` + [...new Set(warnings)].join('\n• '));
+    showProjectNotice(`${title} geladen – Hinweise:\n• ` + [...new Set(warnings)].join('\n• '));
   } else {
-    showProjectNotice(`Projekt „${file.name}“ vollständig wiederhergestellt.`);
+    showProjectNotice(`${title} vollständig wiederhergestellt.`);
   }
+  return true;
 }

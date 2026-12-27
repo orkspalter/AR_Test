@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
+  <meta name="author" content="Steinmetz Schele">
+  <meta name="copyright" content="© Steinmetz Schele">
   <title>Steam Frame STL/GLB AR/VR Viewer – Naturstein Werkstatt</title>
   <link rel="icon" href="data:,">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -95,8 +97,9 @@
             Laden
             <input type="file" id="loadProjectInput" accept=".zip,.json,application/zip,application/json">
           </label>
-          <span class="note note-line">Enthält Modell, Texturen, Inschriften und alle Varianten.</span>
+          <span class="note note-line">Enthält Modell, Texturen, Inschriften, Schriften und alle Varianten.</span>
         </div>
+        <p id="autosaveInfo" class="note" role="status"></p>
         <p id="offlineInfo" class="note" role="status" hidden></p>
       </section>
 
@@ -252,6 +255,11 @@
 
       <!-- Inschriften & Ornamente (Werkstatt) -->
       <section id="page-inscription" role="tabpanel" aria-labelledby="tab-inscription" hidden>
+        <div class="row" role="group" aria-labelledby="inscriptionListLabel">
+          <span class="label" id="inscriptionListLabel">Bearbeiten</span>
+          <div id="inscriptionList" class="controls"></div>
+          <button type="button" id="inscriptionNewBtn" title="Bearbeiten beenden (Esc)">Fertig</button>
+        </div>
         <div class="row">
           <label class="label" for="inscriptionTextInput">Text</label>
           <textarea id="inscriptionTextInput" rows="2" maxlength="400" autocomplete="off" placeholder="z. B. In liebevoller Erinnerung&#10;1948 – 2026"></textarea>
@@ -281,7 +289,16 @@
             <option value="Arial, sans-serif">Sans (Arial)</option>
             <option value="Verdana, sans-serif">Breit (Verdana)</option>
           </select>
+          <button type="button" id="inscriptionFontRemoveBtn" class="btn-icon" aria-label="Ausgewählte eigene Schrift von diesem Gerät löschen" title="Eigene Schrift von diesem Gerät löschen" hidden>×</button>
           <button type="button" id="inscriptionEngravedBtn" class="active" aria-pressed="true" title="Subtiler V-Schnitt-Schatten auf der Text-Canvas">V-Schnitt: AN</button>
+        </div>
+        <div class="row" role="group" aria-labelledby="fontImportLabel">
+          <span class="label" id="fontImportLabel">Eigene Schrift</span>
+          <label class="fileBtn" title="Schriftdatei als TTF, OTF, WOFF oder WOFF2 laden">
+            Schrift importieren
+            <input type="file" id="inscriptionFontInput" accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2" multiple>
+          </label>
+          <span class="note note-line">Bleibt auf diesem Gerät und wird in Projektdateien mitgespeichert. Bitte die Lizenz der Schrift beachten.</span>
         </div>
         <div class="row">
           <label class="label" for="inscriptionWidthSlider">Breite</label>
@@ -301,7 +318,7 @@
         <div class="row" role="group" aria-labelledby="placeLabel">
           <span class="label" id="placeLabel">Platzierung</span>
           <button type="button" id="inscriptionPlaceBtn" aria-pressed="false" title="Aktiviert den Klick-Modus – anschließend gewünschte Fläche am Stein anklicken">Auf Stein platzieren</button>
-          <button type="button" id="inscriptionRemoveLastBtn" disabled title="Zuletzt platzierte Inschrift entfernen">Letzte löschen</button>
+          <button type="button" id="inscriptionDeleteBtn" disabled title="Ausgewählte Inschrift entfernen, ohne Auswahl die zuletzt platzierte">Letzte löschen</button>
           <button type="button" id="inscriptionClearAllBtn" disabled title="Alle Inschriften vom Modell entfernen">Alle löschen</button>
         </div>
       </section>
@@ -312,6 +329,11 @@
 
     <!-- Status (auf jeder Seite sichtbar) -->
     <footer class="panel-footer">
+      <div id="restoreNotice" class="expert-only" role="status" hidden>
+        <span id="restoreText"></span>
+        <button type="button" id="restoreBtn">Wiederherstellen</button>
+        <button type="button" id="discardRestoreBtn" title="Löscht diesen Stand von diesem Gerät">Verwerfen</button>
+      </div>
       <div id="projectNotice" role="status" aria-live="polite">
         <span id="projectNoticeText"></span>
         <button type="button" id="closeNoticeBtn" class="btn-icon" aria-label="Hinweis schließen" title="Hinweis schließen">×</button>
@@ -319,6 +341,7 @@
       <div id="statusLine" role="status" aria-live="polite" aria-atomic="true">Bereit – Modell laden &amp; Material pro Bauteil zuweisen</div>
       <div id="dims">Maße (B×H×T): –</div>
       <div id="errBox" role="alert"></div>
+      <div id="copyright">Copyright © Steinmetz Schele</div>
     </footer>
   </div>
 
@@ -368,6 +391,6 @@
     }, 10000);
   </script>
 
-  <script type="module" src="./js/main.js?v=5"></script>
+  <script type="module" src="./js/main.js?v=6"></script>
 </body>
 </html>

@@ -34,8 +34,8 @@ export function getKeyHelp() {
       ['V', 'Nächste Variante'],
       ['K', 'Kundenmodus / Werkstattmodus'],
       ['Strg+Z', 'Rückgängig'],
-      ['Esc', 'Inschrift platzieren abbrechen'],
-      ['Klick auf den Stein', 'Bauteil auswählen']
+      ['Esc', 'Inschrift: Platzieren abbrechen oder Bearbeiten beenden'],
+      ['Klick auf den Stein', 'Bauteil auswählen, auf der Seite „Inschrift“ auch Inschriften']
     ]
   };
 }

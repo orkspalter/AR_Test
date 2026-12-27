@@ -7,6 +7,13 @@ import { isTouchLayout } from './layout.js';
 // ==========================================================================
 const tabs = [...dom.pageTabs.querySelectorAll('[role="tab"]')];
 let currentPage = 'project';
+const listeners = [];
+
+export const getCurrentPage = () => currentPage;
+
+export function onPageChange(callback) {
+  listeners.push(callback);
+}
 
 const isAvailable = tab => !(state.customerMode && tab.classList.contains('expert-only'))
   && !(isTouchLayout() && tab.classList.contains('desktop-only'));
@@ -26,6 +33,7 @@ export function showPage(key) {
   });
   // Touch: Reiter liegen in einer wischbaren Zeile
   if (isTouchLayout()) active.scrollIntoView({ block: 'nearest', inline: 'center' });
+  listeners.forEach(callback => callback());
 }
 
 // Nach dem Wechsel von Kundenmodus oder Ansicht prüfen, ob die offene Seite noch erlaubt ist

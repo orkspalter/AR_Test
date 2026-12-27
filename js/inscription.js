@@ -3,13 +3,13 @@
 // ==========================================================================
 import * as THREE from 'three';
 import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
-import { CM_TO_METERS, round4, clamp01 } from './config.js';
+import { CM_TO_METERS, WORLD_Z_AXIS, round4, clamp01 } from './config.js';
 import { state } from './state.js';
 import { MAX_GPU_TEX } from './scene.js';
 import { isClippingActiveNow, groundClipPlane } from './ground.js';
 
-const MAX_INSCRIPTIONS = 12;
-const MAX_TEXT_LENGTH = 400;
+export const MAX_INSCRIPTIONS = 12;
+export const MAX_TEXT_LENGTH = 400;
 const MAX_IMAGE_DIM_PX = 1024;
 const MIN_FONT_PX = 6;
 const MIN_DECAL_FACING = 0.15; // Flächen, die mehr als ca. 81° abgewandt sind, bleiben frei
@@ -208,9 +208,7 @@ function removeAwayFacing(geometry, localNormal) {
   }
 }
 
-function buildDecalMesh(item, part) {
-  if (!part?.mesh?.geometry) return null;
-  const partMesh = part.mesh;
+function buildDecalGeometry(item, partMesh) {
   partMesh.updateWorldMatrix(true, false);
 
   const worldPos = new THREE.Vector3(...item.localPos).applyMatrix4(partMesh.matrixWorld);
@@ -232,29 +230,27 @@ function buildDecalMesh(item, part) {
   decalGeo.applyMatrix4(invWorld);
   removeAwayFacing(decalGeo, new THREE.Vector3(0, 0, 1).applyQuaternion(new THREE.Quaternion(...item.localQuat)));
 
+  return decalGeo;
+}
+
+function buildDecalMaterial(item) {
   let map = null;
   if (item.type === 'text') {
     map = createTextTexture(item);
   } else if (item.type === 'image') {
     const asset = state.inscriptionAssets.get(item.assetId);
-    if (!asset?.image) {
-      decalGeo.dispose();
-      return null;
-    }
+    if (!asset?.image) return null;
     map = new THREE.Texture(asset.image);
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = 4;
     map.needsUpdate = true;
   }
 
-  if (!map) {
-    decalGeo.dispose();
-    return null;
-  }
+  if (!map) return null;
 
   const style = INSCRIPTION_STYLES[item.styleKey] || INSCRIPTION_STYLES.original;
   const useTint = item.type === 'image' && item.styleKey !== 'original';
-  const material = new THREE.MeshStandardMaterial({
+  return new THREE.MeshStandardMaterial({
     map,
     color: useTint ? new THREE.Color(style.color) : 0xffffff,
     metalness: style.metalness,
@@ -267,11 +263,17 @@ function buildDecalMesh(item, part) {
     clippingPlanes: isClippingActiveNow() ? [groundClipPlane] : []
   });
 
-  const mesh = new THREE.Mesh(decalGeo, material);
+}
+
+function buildDecalMesh(item, part) {
+  if (!part?.mesh?.geometry) return null;
+  const material = buildDecalMaterial(item);
+  if (!material) return null;
+  const mesh = new THREE.Mesh(buildDecalGeometry(item, part.mesh), material);
   mesh.renderOrder = 2;
   mesh.name = `inscription_${item.id}`;
   mesh.userData.inscriptionId = item.id;
-  partMesh.add(mesh);
+  part.mesh.add(mesh);
   return mesh;
 }
 
@@ -304,6 +306,61 @@ export function rebuildAllInscriptions() {
     const mesh = buildDecalMesh(item, part);
     if (mesh) decalMeshes.set(item.id, mesh);
   }
+}
+
+// Nach dem Bearbeiten nur diese Inschrift erneuern. Ohne geänderte Lage oder Größe genügt das Material,
+// das Projizieren auf große Modelle dauert spürbar länger.
+export function refreshInscription(item, geometryChanged) {
+  const mesh = decalMeshes.get(item.id);
+  if (mesh && !geometryChanged) {
+    const material = buildDecalMaterial(item);
+    if (!material) return;
+    mesh.material.map?.dispose();
+    mesh.material.dispose();
+    mesh.material = material;
+    return;
+  }
+  disposeInscriptionMesh(item.id);
+  const rebuilt = buildDecalMesh(item, resolveTargetPart(item));
+  if (rebuilt) decalMeshes.set(item.id, rebuilt);
+}
+
+export function setInscriptionRoll(item, rollDeg) {
+  const delta = new THREE.Quaternion().setFromAxisAngle(WORLD_Z_AXIS, THREE.MathUtils.degToRad(rollDeg - item.rollDeg));
+  item.localQuat = new THREE.Quaternion(...item.localQuat).multiply(delta).normalize().toArray();
+  item.rollDeg = rollDeg;
+}
+
+// Oberste Inschrift unter dem Strahl, sofern sie nicht hinter dem Stein liegt
+export function findInscriptionAt(raycaster, maxDistance) {
+  const ids = raycaster.intersectObjects([...decalMeshes.values()], false)
+    .filter(hit => hit.distance <= maxDistance)
+    .map(hit => hit.object.userData.inscriptionId);
+  return state.inscriptions.findLast(item => ids.includes(item.id)) ?? null;
+}
+
+let selectionFrame = null;
+
+// Rahmen um die Inschrift, die gerade bearbeitet wird (null = keiner)
+export function showInscriptionFrame(item) {
+  if (selectionFrame) {
+    selectionFrame.removeFromParent();
+    selectionFrame.geometry.dispose();
+    selectionFrame.material.dispose();
+    selectionFrame = null;
+  }
+  const part = item && resolveTargetPart(item);
+  if (!part) return;
+  const plane = new THREE.PlaneGeometry(item.widthCm, item.heightCm); // Bauteile sind intern in cm
+  selectionFrame = new THREE.LineSegments(
+    new THREE.EdgesGeometry(plane),
+    new THREE.LineBasicMaterial({ color: 0xffa502, depthTest: false, transparent: true })
+  );
+  plane.dispose();
+  selectionFrame.position.fromArray(item.localPos);
+  selectionFrame.quaternion.fromArray(item.localQuat);
+  selectionFrame.renderOrder = 997;
+  part.mesh.add(selectionFrame);
 }
 
 function resolveTargetPart(item) {

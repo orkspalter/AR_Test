@@ -1,7 +1,17 @@
 // ==========================================================================
+// AR-Viewer für Grabmale
+// Copyright © Steinmetz Schele. Alle Rechte vorbehalten.
+// Ausgenommen ist lib/three (Three.js, MIT-Lizenz, siehe lib/three/LICENSE).
+// ==========================================================================
+// ==========================================================================
 // 1. Imports & Grundkonstanten
 // ==========================================================================
 import * as THREE from 'three';
+
+// Urhebervermerk der laufenden Seite, in der Browser-Konsole: window[Symbol.for('ar-viewer.urheber')]
+Object.defineProperty(globalThis, Symbol.for('ar-viewer.urheber'), {
+  value: 'Copyright © Steinmetz Schele. Alle Rechte vorbehalten.'
+});
 
 export const CM_TO_METERS = 0.01;
 export const WORLD_Z_AXIS = Object.freeze(new THREE.Vector3(0, 0, 1));

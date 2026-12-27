@@ -81,7 +81,16 @@ export const dom = Object.freeze({
   inscriptionHeightVal: document.getElementById('inscriptionHeightVal'),
   inscriptionRollVal: document.getElementById('inscriptionRollVal'),
   inscriptionPlaceBtn: document.getElementById('inscriptionPlaceBtn'),
-  inscriptionRemoveLastBtn: document.getElementById('inscriptionRemoveLastBtn'),
+  inscriptionDeleteBtn: document.getElementById('inscriptionDeleteBtn'),
+  autosaveInfo: document.getElementById('autosaveInfo'),
+  restoreNotice: document.getElementById('restoreNotice'),
+  restoreText: document.getElementById('restoreText'),
+  restoreBtn: document.getElementById('restoreBtn'),
+  discardRestoreBtn: document.getElementById('discardRestoreBtn'),
+  inscriptionList: document.getElementById('inscriptionList'),
+  inscriptionNewBtn: document.getElementById('inscriptionNewBtn'),
+  inscriptionFontInput: document.getElementById('inscriptionFontInput'),
+  inscriptionFontRemoveBtn: document.getElementById('inscriptionFontRemoveBtn'),
   inscriptionClearAllBtn: document.getElementById('inscriptionClearAllBtn')
 });
 
@@ -163,6 +172,7 @@ export const state = {
   inscriptionEngraved: true,
   pendingInscriptionAssetId: null,
   pendingInscriptionFileName: '',
+  editingInscriptionId: null, // siehe inscription-editor.js
 };
 
 // ==========================================================================
