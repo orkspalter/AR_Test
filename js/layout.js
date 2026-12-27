@@ -1,5 +1,5 @@
 // ==========================================================================
-// PC- oder Touch-Ansicht: automatisch nach Eingabeart, auf der Seite „Licht“ umstellbar
+// PC- oder Mobilansicht: automatisch nach Eingabeart, auf der Seite „Licht“ umstellbar
 // Der erste Wert wird schon in index.html gesetzt, damit die Ansicht beim Laden nicht springt.
 // ==========================================================================
 const LAYOUT_STORAGE_KEY = 'arLayout'; // wird schon in index.html gelesen
@@ -7,17 +7,20 @@ const root = document.documentElement;
 const ui = document.getElementById('ui');
 const collapseBtn = document.getElementById('collapseBtn');
 const header = ui.querySelector('.panel-header');
+const footer = ui.querySelector('.panel-footer');
+const xrButton = document.getElementById('xrButton');
 
 const coarsePointer = window.matchMedia('(pointer: coarse)');
 const portrait = window.matchMedia('(orientation: portrait)');
-const SWIPE_PX = 30;
+const DRAG_START_PX = 8;
+const MIN_CONTENT_PX = 130; // Reiter und eine Zeile Inhalt
 
 let preference = root.dataset.layoutPreference ?? 'auto';
 const listeners = [];
 
 export const isTouchLayout = () => root.dataset.layout === 'touch';
 
-// Touch-Ansicht im Hochformat: Das Menü liegt unten statt links
+// Mobilansicht im Hochformat: Das Menü liegt unten statt links
 export const isBottomSheet = () => isTouchLayout() && portrait.matches;
 
 export function onLayoutChange(callback) {
@@ -48,31 +51,61 @@ function setCollapsed(collapsed) {
   collapseBtn.textContent = collapsed ? 'Menü ▴' : 'Menü ▾';
 }
 
-// Kopfzeile nach unten wischen = zuklappen, nach oben = aufklappen
-function initSwipe() {
-  let startY = null;
-  let swiped = false;
+// Hochformat: Menü an der Kopfzeile auf jede Höhe ziehen, von zugeklappt bis zum ganzen Bildschirm
+function initSheetDrag() {
+  let drag = null;
+  let suppressClick = false;
+
   header.addEventListener('pointerdown', (e) => {
-    swiped = false;
-    startY = e.isPrimary && isBottomSheet() ? e.clientY : null;
+    suppressClick = false;
+    drag = e.isPrimary && isBottomSheet() ? { startY: e.clientY, active: false } : null;
   });
-  // Am Fenster, weil der Finger die Kopfzeile beim Wischen verlässt
-  window.addEventListener('pointerup', (e) => {
-    if (startY === null || !e.isPrimary) return;
-    const distance = e.clientY - startY;
-    startY = null;
-    if (Math.abs(distance) < SWIPE_PX) return;
-    swiped = true;
-    setCollapsed(distance > 0);
+
+  // Am Fenster, weil der Zeiger die Kopfzeile beim Ziehen verlässt
+  window.addEventListener('pointermove', (e) => {
+    if (!drag || !e.isPrimary) return;
+    const moved = drag.startY - e.clientY;
+    if (!drag.active) {
+      if (Math.abs(moved) < DRAG_START_PX) return;
+      drag.active = true;
+      drag.wasCollapsed = ui.classList.contains('collapsed');
+      drag.startHeight = ui.offsetHeight;
+      drag.previousHeight = ui.style.getPropertyValue('--sheet-height');
+      setCollapsed(false);
+    }
+    const minHeight = header.offsetHeight + footer.offsetHeight;
+    const height = Math.min(window.innerHeight, Math.max(minHeight, drag.startHeight + moved));
+    ui.style.setProperty('--sheet-height', `${(height / window.innerHeight * 100).toFixed(2)}dvh`);
   });
-  window.addEventListener('pointercancel', () => { startY = null; });
-  // Ein Wischen, das auf einem Knopf beginnt, soll ihn nicht auslösen
+
+  const endDrag = () => {
+    if (drag?.active) {
+      suppressClick = true;
+      const contentHeight = ui.offsetHeight - header.offsetHeight - footer.offsetHeight;
+      if (contentHeight < MIN_CONTENT_PX) {
+        // Zu niedrig für Inhalt: zuklappen, nach kurzem Hochwischen auf die vorige Höhe öffnen
+        ui.style.setProperty('--sheet-height', drag.previousHeight);
+        setCollapsed(!drag.wasCollapsed);
+      }
+    }
+    drag = null;
+  };
+  window.addEventListener('pointerup', (e) => { if (e.isPrimary) endDrag(); });
+  window.addEventListener('pointercancel', endDrag);
+
+  // Ein Ziehen, das auf einem Knopf beginnt, soll ihn nicht auslösen
   header.addEventListener('click', (e) => {
-    if (!swiped) return;
-    swiped = false;
+    if (!suppressClick) return;
+    suppressClick = false;
     e.stopPropagation();
     e.preventDefault();
   }, true);
+}
+
+// Logo und Startknopf ausblenden, sobald das Menü bis zu ihnen hinaufreicht
+function updateCoveredTop() {
+  const covered = isBottomSheet() && ui.getBoundingClientRect().top < xrButton.getBoundingClientRect().bottom;
+  root.classList.toggle('sheet-covers-top', covered);
 }
 
 export function initLayout() {
@@ -82,6 +115,9 @@ export function initLayout() {
   collapseBtn.addEventListener('click', () => setCollapsed(!ui.classList.contains('collapsed')));
   coarsePointer.addEventListener('change', applyLayout);
   portrait.addEventListener('change', () => listeners.forEach(callback => callback()));
-  initSwipe();
+  initSheetDrag();
+  new ResizeObserver(updateCoveredTop).observe(ui);
+  onLayoutChange(updateCoveredTop);
+  window.addEventListener('resize', updateCoveredTop);
   applyLayout();
 }

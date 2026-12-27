@@ -8,7 +8,7 @@ Die Bibliothek besteht aus zwei Listen und zwei Ordnern im Repository:
 ## Neuen Eintrag anlegen
 
 1. Viewer am PC in Chrome oder Edge öffnen (Werkstattmodus).
-2. Stein: unter „Stein“ eigene Texturen laden, Kachelgröße und Bearbeitung einstellen, dann „Stein für die Bibliothek exportieren“.
+2. Stein: unter „Material“ eigene Texturen laden, Kachelgröße und Bearbeitung einstellen, dann „Material für die Bibliothek exportieren“.
    Modell: unter „Projekt“ das Modell laden, dann unter „Modelle“ auf „Modell für die Bibliothek exportieren“.
 3. Das heruntergeladene ZIP entpacken.
 4. Auf GitHub im richtigen Branch „Add file“ → „Upload files“ wählen, den **Inhalt** des entpackten Ordners hineinziehen und speichern.

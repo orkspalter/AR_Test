@@ -8,7 +8,7 @@ export const WORLD_Z_AXIS = Object.freeze(new THREE.Vector3(0, 0, 1));
 export const HOLD_RESET_MS = 600;
 export const DBLCLICK_WINDOW_MS = 380;
 export const BUTTON_HOLD_MS = 600;
-export const MAX_UNDO_STEPS = 10;
+export const MAX_UNDO_STEPS = 20;
 export const MAX_SEPARATE_PARTS = 10;
 
 // ==========================================================================

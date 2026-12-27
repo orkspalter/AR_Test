@@ -9,7 +9,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="Schele AR">
-  <link rel="stylesheet" href="./styles.css?v=4">
+  <link rel="stylesheet" href="./styles.css?v=5">
   <script>
     // Vor dem ersten Zeichnen, damit der Dunkelmodus nicht hell aufblitzt (Umschalten: setTheme in js/menu.js)
     try {
@@ -45,7 +45,7 @@
       <img class="logo logo-light" src="./assets/logo.png" alt="Steinmetz Schele" width="688" height="217">
       <img class="logo logo-dark" src="./assets/logo-dark.png" alt="Steinmetz Schele" width="1376" height="434">
       <div class="header-actions">
-        <button type="button" id="undoBtn" disabled title="Letzte Änderung rückgängig machen (Strg+Z oder Steuerkreuz oben 0,6 s halten)">Rückgängig (0/10)</button>
+        <button type="button" id="undoBtn" disabled title="Letzte Änderung rückgängig machen (Strg+Z oder Steuerkreuz oben 0,6 s halten)">Rückgängig (0/20)</button>
         <button type="button" id="customerModeBtn" class="expert-only" title="Blendet technische Einstellungen für Kundengespräche aus (Taste K)">Kundenmodus</button>
         <button type="button" id="exitCustomerBtn" class="customer-only" title="Zurück zur vollständigen Werkstattansicht (Taste K)">Werkstattmodus</button>
         <button type="button" id="collapseBtn" class="touch-only" aria-controls="ui" aria-expanded="true" title="Menü auf- oder zuklappen">Menü ▾</button>
@@ -56,7 +56,7 @@
     <div class="tabs" id="pageTabs" role="tablist" aria-label="Menüseiten">
       <button type="button" role="tab" id="tab-project" data-page="project" aria-controls="page-project" class="expert-only">Projekt</button>
       <button type="button" role="tab" id="tab-models" data-page="models" aria-controls="page-models">Modelle</button>
-      <button type="button" role="tab" id="tab-stone" data-page="stone" aria-controls="page-stone">Stein</button>
+      <button type="button" role="tab" id="tab-stone" data-page="stone" aria-controls="page-stone">Material</button>
       <button type="button" role="tab" id="tab-variants" data-page="variants" aria-controls="page-variants">Varianten</button>
       <button type="button" role="tab" id="tab-placement" data-page="placement" aria-controls="page-placement">Aufstellen</button>
       <button type="button" role="tab" id="tab-light" data-page="light" aria-controls="page-light">Licht</button>
@@ -87,7 +87,6 @@
             <input type="file" id="modelInput" accept=".stl,.glb,.gltf,.obj,model/stl,model/gltf-binary,model/gltf+json,application/octet-stream">
           </label>
           <span id="modelFileNameLabel" class="note"></span>
-          <span class="note note-line">STL/OBJ: cm, Z oben · GLB: m, Y oben</span>
         </div>
         <div class="row" role="group" aria-labelledby="projectFileLabel">
           <span class="label" id="projectFileLabel">Projektdatei</span>
@@ -105,7 +104,7 @@
       <section id="page-models" role="tabpanel" aria-labelledby="tab-models" hidden>
         <div id="modelLibrary" class="tiles note">Lade Modelle…</div>
         <div class="row expert-only" role="group" aria-labelledby="modelExportLabel">
-          <span class="label" id="modelExportLabel">Aufnehmen</span>
+          <span class="label" id="modelExportLabel">Exportieren</span>
           <button type="button" id="exportModelBtn" title="Erzeugt ein ZIP mit Modell, Vorschaubild und ergänzter modelle.json zum Hochladen auf GitHub">Modell für die Bibliothek exportieren</button>
         </div>
         <div class="row expert-only" role="group" aria-labelledby="libraryOfflineLabel">
@@ -116,7 +115,7 @@
         </div>
       </section>
 
-      <!-- Stein (beide Modi) -->
+      <!-- Material (beide Modi) -->
       <section id="page-stone" role="tabpanel" aria-labelledby="tab-stone" hidden>
         <div class="row" role="group" aria-labelledby="partsLabel">
           <span class="label" id="partsLabel">Bauteil</span>
@@ -143,8 +142,8 @@
           <button type="button" id="clearRoughnessBtn" class="btn-icon" aria-label="Roughness-Map entfernen" title="Roughness-Map entfernen">×</button>
         </div>
         <div class="row expert-only" role="group" aria-labelledby="stoneExportLabel">
-          <span class="label" id="stoneExportLabel">Aufnehmen</span>
-          <button type="button" id="exportStoneBtn" title="Erzeugt ein ZIP mit verkleinerten Texturen und ergänzter steine.json zum Hochladen auf GitHub">Stein für die Bibliothek exportieren</button>
+          <span class="label" id="stoneExportLabel">Exportieren</span>
+          <button type="button" id="exportStoneBtn" title="Erzeugt ein ZIP mit verkleinerten Texturen und ergänzter steine.json zum Hochladen auf GitHub">Material für die Bibliothek exportieren</button>
         </div>
         <div class="row" role="group" aria-labelledby="finishLabel">
           <span class="label" id="finishLabel">Bearbeitung</span>
@@ -172,7 +171,7 @@
       <!-- Varianten (beide Modi) -->
       <section id="page-variants" role="tabpanel" aria-labelledby="tab-variants" hidden>
         <div id="variantButtons"></div>
-        <p class="note expert-only">Stein und Bearbeitung ändern immer die markierte Variante. Schnell umschalten: Taste V.</p>
+        <p class="note expert-only">Material und Bearbeitung ändern immer die markierte Variante. Schnell umschalten: Taste V.</p>
       </section>
 
       <!-- Aufstellen (beide Modi) -->
@@ -238,7 +237,7 @@
           <span class="label" id="layoutLabel">Ansicht</span>
           <button type="button" class="layoutBtn" data-layout-key="auto" title="Richtet sich nach dem Gerät">Automatisch</button>
           <button type="button" class="layoutBtn" data-layout-key="desktop">PC</button>
-          <button type="button" class="layoutBtn" data-layout-key="touch">Touch</button>
+          <button type="button" class="layoutBtn" data-layout-key="touch">Mobil</button>
         </div>
         <div class="row expert-only desktop-only" role="group" aria-labelledby="bgLabel">
           <span class="label" id="bgLabel">VR-Hintergrund</span>
@@ -369,6 +368,6 @@
     }, 10000);
   </script>
 
-  <script type="module" src="./js/main.js?v=4"></script>
+  <script type="module" src="./js/main.js?v=5"></script>
 </body>
 </html>

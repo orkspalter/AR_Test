@@ -71,7 +71,7 @@ async function loadLibrary(key, container, emptyText, normalize, makeTile) {
 
 export async function loadLibraries() {
   [state.stoneLibrary, state.modelLibrary] = await Promise.all([
-    loadLibrary('steine', dom.libraryContent, 'Noch keine Steine hinterlegt', normalizeStone,
+    loadLibrary('steine', dom.libraryContent, 'Noch keine Materialien hinterlegt', normalizeStone,
       (item, idx) => createTile(item, 'libBtn', () => applyLibraryPreset(idx))),
     loadLibrary('modelle', dom.modelLibrary, 'Noch keine Modelle hinterlegt', normalizeModel,
       item => createTile(item, 'modelBtn', () => showLibraryModel(item)))

@@ -70,7 +70,7 @@ export function exportStone() {
     const part = getPrimaryPart();
     const { map, normalMap, roughnessMap } = part.material;
     if (!map) throw new Error('Bitte zuerst unter „Eigene Texturen“ eine Farbtextur laden.');
-    const name = askName('Stein', part.baseLabel.replace(/ \(\d+×\d+\)$/, '').replace(/\.[^.]+$/, ''));
+    const name = askName('Material', part.baseLabel.replace(/ \(\d+×\d+\)$/, '').replace(/\.[^.]+$/, ''));
     if (!name) return;
 
     const id = slugify(name, 'stein');

@@ -234,7 +234,7 @@ function drawStepper(index, label, value, id, onStep, { symbols = ['−', '+'], 
 // parent: Unterseite ohne eigenen Reiter
 const PAGES = {
   models: { title: 'Modelle', draw: drawModelsPage },
-  stone: { title: 'Stein', draw: drawStonePage },
+  stone: { title: 'Material', draw: drawStonePage },
   stones: { parent: 'stone', draw: drawStonesPage },
   variants: { title: 'Varianten', draw: drawVariantsPage },
   placement: { title: 'Aufstellen', draw: drawPlacementPage },
@@ -313,7 +313,7 @@ function drawStonesPage() {
   drawTiles('stones', state.stoneLibrary,
     item => ({ label: item.name, active: item === state.stoneLibrary[libraryIndex] }),
     (item, idx) => applyLibraryPreset(idx).finally(invalidateArMenu),
-    'Noch keine Steine hinterlegt.');
+    'Noch keine Materialien hinterlegt.');
 }
 
 function openStonesPage() {
@@ -368,7 +368,7 @@ function drawVariantsPage() {
     drawButtonRow(MAX_VARIANTS, '', [['variant-delete', label, deleteActiveVariant, { active: confirming }]]);
   }
   const tipY = rowY(MAX_VARIANTS + 1);
-  drawText('Stein und Bearbeitung ändern immer die blau markierte Variante.', 40, tipY + 26, { color: panelColors.muted });
+  drawText('Material und Bearbeitung ändern immer die blau markierte Variante.', 40, tipY + 26, { color: panelColors.muted });
   drawText('Schnell umschalten: linkes Steuerkreuz oben oder seitlich kurz drücken.', 40, tipY + 64, { color: panelColors.muted });
 }
 
