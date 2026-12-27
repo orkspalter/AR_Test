@@ -51,17 +51,9 @@ export function getDimensionSummaryCm() {
 }
 
 export function refreshDimensionReadout() {
-  const primary = getPrimaryPart();
-  const tileM = primary ? primary.tileSizeMeters : 0.65;
-  const dims = getOrientedDimensionsCm();
-  const maxMeters = Math.max(dims.x, dims.y, dims.z) * CM_TO_METERS;
-  const repeats = (maxMeters / tileM).toFixed(1).replace('.', ',');
-  if (state.customerMode) {
-    dom.dims.textContent = `Maße (B×H×T): ${getDimensionSummaryCm()}`;
-  } else {
-    dom.dims.textContent =
-      `Maße (B×H×T): ${getDimensionSummaryCm()} | Bauteile: ${state.modelParts.length} | Wiederholung: ${repeats}×`;
-  }
+  const partCount = state.modelParts.length;
+  const partInfo = !state.customerMode && partCount > 1 ? ` | Bauteile: ${partCount}` : '';
+  dom.dims.textContent = `Maße (B×H×T): ${getDimensionSummaryCm()}${partInfo}`;
 }
 
 function createMeasureSprite(text) {
@@ -215,7 +207,8 @@ export function syncUIWithSelectedPart() {
   dom.wrapMirror.classList.toggle('active', primary.wrapMode === THREE.MirroredRepeatWrapping);
 
   const scopeName = state.selectedPartIndex === -1 ? 'Alle Bauteile' : primary.name;
-  dom.statusLine.textContent = `[${scopeName}] Aktiv – ${primary.materialLabel}`;
+  const materialText = primary.materialLabel === 'Standard-Oberfläche' ? 'noch kein Material gewählt' : primary.materialLabel;
+  dom.statusLine.textContent = `Ausgewählt: ${scopeName} – ${materialText}`;
 
   renderVariantButtons();
   refreshDimensionReadout();
