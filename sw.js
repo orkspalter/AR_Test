@@ -35,6 +35,7 @@ const FILES = [
   'js/main.js',
   'js/materials.js',
   'js/menu.js',
+  'js/menu-inscription.js',
   'js/models.js',
   'js/pages.js',
   'js/project.js',

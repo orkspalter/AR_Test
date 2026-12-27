@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { state, dom } from './state.js';
-import { renderer } from './scene.js';
+import { isModelOnlyView, renderer } from './scene.js';
+import { invalidateArMenu, isMenuInscriptionPage } from './menu.js';
 import { cancelSlopeCalibration } from './ground.js';
 import { pushUndoSnapshot } from './project.js';
 import { getCurrentPage, onPageChange } from './pages.js';
@@ -26,6 +27,9 @@ import {
 // ==========================================================================
 const MAX_IMG_WARN_BYTES = 1.5 * 1024 * 1024;
 const REDRAW_DELAY_MS = 30;
+const XR_RESIZE_DELAY_MS = 250;
+const XR_DEFAULT_TEXT = 'Neue Inschrift';
+const GEOMETRY_FIELDS = new Set(['widthCm', 'heightCm', 'rollDeg']);
 const HIT_TOLERANCE_M = 0.003; // Inschrift und Steinfläche liegen fast aufeinander
 const DEFAULT_FONT = 'Georgia, serif';
 
@@ -41,9 +45,9 @@ const readSlider = (slider, fallback) => {
   return Number.isFinite(value) ? value : fallback;
 };
 
-const getEditedItem = () => state.inscriptions.find(item => item.id === state.editingInscriptionId) ?? null;
+export const getEditedInscription = () => state.inscriptions.find(item => item.id === state.editingInscriptionId) ?? null;
 
-const getItemLabel = item => (item.type === 'image'
+export const getInscriptionLabel = item => (item.type === 'image'
   ? 'Ornament'
   : `„${item.text.trim().split(/\s*\n\s*/)[0].slice(0, 24)}“`);
 
@@ -79,8 +83,8 @@ function renderList(edited) {
     btn.type = 'button';
     btn.className = item === edited ? 'active' : '';
     btn.setAttribute('aria-pressed', String(item === edited));
-    btn.textContent = getItemLabel(item);
-    btn.addEventListener('click', () => editInscription(item === getEditedItem() ? null : item));
+    btn.textContent = getInscriptionLabel(item);
+    btn.addEventListener('click', () => selectInscription(item === getEditedInscription() ? null : item));
     return btn;
   }));
   if (focusedIdx >= 0) dom.inscriptionList.children[focusedIdx]?.focus({ preventScroll: true });
@@ -89,7 +93,7 @@ function renderList(edited) {
 // Gleicht Felder, Knöpfe und Rahmen mit dem Zustand ab, auch nach Rückgängig, Projekt- oder Modellwechsel
 export function syncInscriptionUI() {
   editedField = null;
-  const item = getEditedItem();
+  const item = getEditedInscription();
   if (item) {
     if (shownId === null) draft = readFields();
     fillFields(item);
@@ -99,12 +103,18 @@ export function syncInscriptionUI() {
     state.editingInscriptionId = null;
   }
   shownId = item?.id ?? null;
-  showInscriptionFrame(item);
+  syncInscriptionFrame();
   renderList(item);
   syncControls(item);
 }
 
+// In der Brille verschwindet der Rahmen zusammen mit dem Menü
+export function syncInscriptionFrame() {
+  showInscriptionFrame(isModelOnlyView() ? null : getEditedInscription());
+}
+
 function syncControls(item) {
+  invalidateArMenu();
   const placing = state.inscriptionPlaceMode;
   dom.inscriptionPlaceBtn.classList.toggle('active', placing);
   dom.inscriptionPlaceBtn.setAttribute('aria-pressed', String(placing));
@@ -141,7 +151,7 @@ function syncControls(item) {
 // ==========================================================================
 // Auswählen und ändern
 // ==========================================================================
-function editInscription(item) {
+export function selectInscription(item) {
   state.editingInscriptionId = item?.id ?? null;
   state.inscriptionPlaceMode = false;
   editedField = null;
@@ -149,30 +159,36 @@ function editInscription(item) {
   if (!item) return;
   dom.statusLine.textContent = isMissingFont(item.fontFamily)
     ? 'Die Schrift dieser Inschrift fehlt auf diesem Gerät. Bitte importieren oder eine andere wählen.'
-    : `Inschrift ${getItemLabel(item)} ausgewählt – Änderungen wirken sofort.`;
+    : `Inschrift ${getInscriptionLabel(item)} ausgewählt – Änderungen wirken sofort.`;
 }
 
 export function stopInscriptionEditing() {
-  if (state.editingInscriptionId) editInscription(null);
+  if (state.editingInscriptionId) selectInscription(null);
 }
 
+export function leaveInscriptionPage() {
+  if (state.inscriptionPlaceMode) setInscriptionPlaceMode(false);
+  stopInscriptionEditing();
+}
+
+// Der Rahmen folgt sofort. In der Brille wird erst nach dem Loslassen neu projiziert, sonst ruckelt das Bild.
 function scheduleRedraw(geometryChanged) {
   redrawGeometry ||= geometryChanged;
-  if (redrawTimer) return;
+  if (geometryChanged) syncInscriptionFrame();
+  const waits = redrawGeometry && renderer.xr.isPresenting;
+  if (redrawTimer && !waits) return;
+  clearTimeout(redrawTimer);
   redrawTimer = setTimeout(() => {
     redrawTimer = 0;
-    const item = getEditedItem();
-    if (item) {
-      refreshInscription(item, redrawGeometry);
-      showInscriptionFrame(item);
-    }
+    const item = getEditedInscription();
+    if (item) refreshInscription(item, redrawGeometry);
     redrawGeometry = false;
-  }, REDRAW_DELAY_MS);
+  }, waits ? XR_RESIZE_DELAY_MS : REDRAW_DELAY_MS);
 }
 
 // Übernimmt ein Feld in die ausgewählte Inschrift; ohne Auswahl bleibt es beim Entwurf
 function changeField(field, apply, geometryChanged = false) {
-  const item = getEditedItem();
+  const item = getEditedInscription();
   if (item && !state.undoInProgress) {
     const key = `${item.id}:${field}`;
     if (editedField !== key) {
@@ -187,6 +203,19 @@ function changeField(field, apply, geometryChanged = false) {
 
 const endFieldEdit = () => { editedField = null; };
 
+// Änderung aus dem Brillenmenü; continues = gehört noch zum vorigen Rückgängig-Schritt
+export function changeInscription(field, value, continues = false) {
+  const edited = getEditedInscription();
+  if (!edited || edited[field] === value) return;
+  if (!continues) endFieldEdit();
+  changeField(field, item => {
+    if (field === 'rollDeg') setInscriptionRoll(item, value);
+    else item[field] = value;
+    fillFields(item);
+    if (field === 'text') renderList(item);
+  }, GEOMETRY_FIELDS.has(field));
+}
+
 function bindField(input, field, apply, geometryChanged) {
   input.addEventListener('input', () => changeField(field, apply, geometryChanged));
   input.addEventListener('change', endFieldEdit);
@@ -196,7 +225,7 @@ function bindField(input, field, apply, geometryChanged) {
 export function setInscriptionPlaceMode(enabled) {
   state.inscriptionPlaceMode = Boolean(enabled);
   if (state.inscriptionPlaceMode && state.slopeCalibrationActive) cancelSlopeCalibration();
-  syncControls(getEditedItem());
+  syncControls(getEditedInscription());
 }
 
 // ==========================================================================
@@ -219,15 +248,17 @@ function moveInscription(item, raycaster, hit, partIndex) {
   Object.assign(item, getAnchor(raycaster, hit, item.rollDeg), { partIndex, partName: part.name || '' });
   refreshInscription(item, true);
   setInscriptionPlaceMode(false);
-  showInscriptionFrame(item);
-  dom.statusLine.textContent = `Inschrift ${getItemLabel(item)} verschoben.`;
+  syncInscriptionFrame();
+  dom.statusLine.textContent = `Inschrift ${getInscriptionLabel(item)} verschoben.`;
 }
 
 function placeInscription(raycaster, hit, partIndex) {
   const part = state.modelParts[partIndex];
   const isImage = Boolean(state.pendingInscriptionAssetId);
   const fields = readFields();
-  const text = fields.text.slice(0, MAX_TEXT_LENGTH);
+  let text = fields.text.slice(0, MAX_TEXT_LENGTH);
+  // In der Brille wird erst platziert und dann geschrieben; ein am PC vorbereiteter Text wird übernommen
+  if (renderer.xr.isPresenting && (!text.trim() || state.inscriptions.some(item => item.text === text))) text = XR_DEFAULT_TEXT;
   if (state.inscriptions.length >= MAX_INSCRIPTIONS || (!isImage && !text.trim())) {
     setInscriptionPlaceMode(false);
     dom.statusLine.textContent = 'Kein Text eingegeben oder Limit erreicht – Platzierung abgebrochen.';
@@ -253,21 +284,24 @@ function placeInscription(raycaster, hit, partIndex) {
 
   rebuildAllInscriptions();
   state.inscriptionPlaceMode = false;
+  if (renderer.xr.isPresenting) state.editingInscriptionId = state.inscriptions.at(-1).id;
   syncInscriptionUI();
   dom.statusLine.textContent = `${isImage ? 'Ornament' : 'Inschrift'} auf „${part.name || 'Bauteil'}“ platziert (${state.inscriptions.length}/${MAX_INSCRIPTIONS}).`;
 }
 
 // Liefert true, wenn der Klick der Inschrift galt und kein Bauteil gewählt werden soll
 export function handleInscriptionClick(raycaster, hit, partIndex) {
-  if (state.customerMode || state.undoInProgress || getCurrentPage() !== 'inscription') return false;
-  const edited = getEditedItem();
+  const inXR = renderer.xr.isPresenting;
+  const pageOpen = inXR ? isMenuInscriptionPage() : !state.customerMode && getCurrentPage() === 'inscription';
+  if (!pageOpen || state.undoInProgress) return false;
+  const edited = getEditedInscription();
   if (state.inscriptionPlaceMode) {
     if (edited) moveInscription(edited, raycaster, hit, partIndex);
     else placeInscription(raycaster, hit, partIndex);
     return true;
   }
   const item = findInscriptionAt(raycaster, hit.distance + HIT_TOLERANCE_M);
-  editInscription(item);
+  if (item || !inXR) selectInscription(item); // in der Brille trifft der Laser leichter daneben
   return item !== null;
 }
 
@@ -287,7 +321,7 @@ async function loadImage(file) {
     const asset = state.inscriptionAssets.get(assetId);
     // Höhe passend zum Seitenverhältnis des Bildes, sonst wird es verzerrt
     const fitHeight = widthCm => Math.max(4, Math.min(120, Math.round(widthCm * (asset.height / asset.width))));
-    const item = getEditedItem();
+    const item = getEditedInscription();
     if (item) {
       pushUndoSnapshot('Ornament ersetzt');
       item.assetId = assetId;
@@ -331,7 +365,7 @@ async function loadFonts(files) {
   if (loaded.length === 0) return;
   // Kann die Schrift einer Inschrift sein, die bisher auf diesem Gerät fehlte
   rebuildAllInscriptions();
-  if (getEditedItem()?.type !== 'image') useFont(loaded.at(-1).value);
+  if (getEditedInscription()?.type !== 'image') useFont(loaded.at(-1).value);
   const names = loaded.map(({ label }) => `„${label}“`).join(', ');
   dom.statusLine.textContent = loaded.every(({ stored }) => stored)
     ? `Schrift ${names} importiert.`
@@ -347,7 +381,7 @@ function togglePlacing() {
     dom.statusLine.textContent = 'Inschriften-Platzierung abgebrochen.';
     return;
   }
-  if (getEditedItem()) {
+  if (getEditedInscription()) {
     setInscriptionPlaceMode(true);
     dom.statusLine.textContent = 'Neue Stelle am 3D-Modell anklicken.';
     return;
@@ -377,6 +411,12 @@ function removeInscriptions(undoLabel, remaining, message) {
   dom.statusLine.textContent = message;
 }
 
+// Ausgewählte Inschrift, ohne Auswahl die zuletzt platzierte
+export function deleteInscription() {
+  const target = getEditedInscription() ?? state.inscriptions.at(-1);
+  removeInscriptions('Inschrift gelöscht', state.inscriptions.filter(item => item !== target), 'Inschrift entfernt.');
+}
+
 export function initInscriptionEditor() {
   dom.inscriptionTextInput.addEventListener('input', () => {
     // Ein geleertes Feld löscht die Inschrift nicht: Bis ein neuer Text kommt, bleibt der alte stehen
@@ -384,7 +424,7 @@ export function initInscriptionEditor() {
     if (text.trim()) changeField('text', item => { item.text = text; });
   });
   dom.inscriptionTextInput.addEventListener('blur', endFieldEdit);
-  dom.inscriptionTextInput.addEventListener('change', () => { if (getEditedItem()) syncInscriptionUI(); });
+  dom.inscriptionTextInput.addEventListener('change', () => { if (getEditedInscription()) syncInscriptionUI(); });
   bindField(dom.inscriptionWidthSlider, 'width', item => { item.widthCm = readSlider(dom.inscriptionWidthSlider, 32); }, true);
   bindField(dom.inscriptionHeightSlider, 'height', item => { item.heightCm = readSlider(dom.inscriptionHeightSlider, 18); }, true);
   bindField(dom.inscriptionRollSlider, 'roll', item => setInscriptionRoll(item, readSlider(dom.inscriptionRollSlider, 0)), true);
@@ -423,7 +463,7 @@ export function initInscriptionEditor() {
     dom.errBox.textContent = '';
     try {
       await removeFont(dom.inscriptionFontSelect.value);
-      syncControls(getEditedItem());
+      syncControls(getEditedInscription());
       dom.statusLine.textContent = 'Schrift von diesem Gerät gelöscht.';
     } catch (err) {
       dom.errBox.textContent = err.message;
@@ -432,19 +472,15 @@ export function initInscriptionEditor() {
 
   dom.inscriptionPlaceBtn.addEventListener('click', togglePlacing);
   dom.inscriptionNewBtn.addEventListener('click', stopInscriptionEditing);
-  dom.inscriptionDeleteBtn.addEventListener('click', () => {
-    const target = getEditedItem() ?? state.inscriptions.at(-1);
-    removeInscriptions('Inschrift gelöscht', state.inscriptions.filter(item => item !== target), 'Inschrift entfernt.');
-  });
+  dom.inscriptionDeleteBtn.addEventListener('click', deleteInscription);
   dom.inscriptionClearAllBtn.addEventListener('click', () => {
     removeInscriptions('Alle Inschriften gelöscht', [], 'Alle Inschriften entfernt.');
   });
 
   // Auswahl und Rahmen gehören zur Seite „Inschrift“ und sollen beim Kunden nicht zu sehen sein
   onPageChange(() => {
-    if (getCurrentPage() === 'inscription') return;
-    if (state.inscriptionPlaceMode) setInscriptionPlaceMode(false);
-    stopInscriptionEditing();
+    if (getCurrentPage() !== 'inscription' && !renderer.xr.isPresenting) leaveInscriptionPage();
   });
-  renderer.xr.addEventListener('sessionstart', stopInscriptionEditing);
+  renderer.xr.addEventListener('sessionstart', leaveInscriptionPage);
+  renderer.xr.addEventListener('sessionend', leaveInscriptionPage);
 }

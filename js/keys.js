@@ -25,7 +25,7 @@ export function getKeyHelp() {
     both: [
       ['Grip halten', gripText],
       ['Trigger auf Menüknopf', 'Knopf drücken, + / − gehalten läuft weiter'],
-      ['Trigger auf Bauteil', 'Bauteil auswählen (rechts, nur bei sichtbarem Menü)'],
+      ['Trigger auf Bauteil', 'Bauteil auswählen, auf der Seite „Inschrift“ auch Inschriften (rechts)'],
       ['Trigger 0,6 s / 2×', 'Modell 1,2 m vor dir absetzen'],
       ['Menü verschieben', 'Freie Fläche anvisieren, Trigger oder Grip halten | Stick: Abstand'],
       ['Gefälle messen', '3 Bodenpunkte mit dem Controller berühren, je Trigger drücken']

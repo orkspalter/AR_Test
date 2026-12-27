@@ -25,6 +25,8 @@ import { performTriggerReset, setPositionLocked, togglePlacementMode } from './x
 import { toggleArLegend, updateArHud } from './hud.js';
 import { getLibraryNotice, getModelTile, showLibraryModel } from './library.js';
 import { getKeyHelp } from './keys.js';
+import { drawInscriptionPage, drawKeyboardPage } from './menu-inscription.js';
+import { leaveInscriptionPage } from './inscription-editor.js';
 
 // ==========================================================================
 // 1. Tafel, Farben & Logo
@@ -153,7 +155,7 @@ export function pressMenuButton(id, isRepeat = false) {
 // ==========================================================================
 // 3. Zeichen-Bausteine
 // ==========================================================================
-function drawText(text, x, y, { font = '26px sans-serif', color = panelColors.text, align = 'left', maxWidth } = {}) {
+export function drawText(text, x, y, { font = '26px sans-serif', color = panelColors.text, align = 'left', maxWidth } = {}) {
   ctx.font = font;
   ctx.fillStyle = color;
   ctx.textAlign = align;
@@ -165,7 +167,7 @@ function drawText(text, x, y, { font = '26px sans-serif', color = panelColors.te
   ctx.fillText(shown, x, y);
 }
 
-function addButton(id, label, x, y, w, h, onPress, { active = false, enabled = true, repeat = false, big = false } = {}) {
+export function addButton(id, label, x, y, w, h, onPress, { active = false, enabled = true, repeat = false, big = false, fontSize = big ? 44 : 25 } = {}) {
   const hovered = enabled && hoveredIds.includes(id);
   ctx.fillStyle = active ? panelColors.brand : (hovered ? panelColors.hover : panelColors.surface);
   ctx.strokeStyle = hovered || active ? panelColors.accent : panelColors.border;
@@ -180,7 +182,7 @@ function addButton(id, label, x, y, w, h, onPress, { active = false, enabled = t
     ctx.stroke();
   }
   drawText(label, x + w / 2, y + h / 2 + 1, {
-    font: `bold ${big ? 44 : 25}px sans-serif`,
+    font: `bold ${fontSize}px sans-serif`,
     color: active ? panelColors.onBrand : (enabled ? panelColors.accent : panelColors.disabled),
     align: 'center',
     maxWidth: w - 20
@@ -188,23 +190,23 @@ function addButton(id, label, x, y, w, h, onPress, { active = false, enabled = t
   buttons.push({ id, x, y, w, h, enabled, repeat, onPress });
 }
 
-const ROW_X = 300;
-const ROW_W = 860;
-const ROW_H = 84;
-const GAP = 14;
+export const ROW_X = 300;
+export const ROW_W = 860;
+export const ROW_H = 84;
+export const GAP = 14;
 const PAGE_TOP = 250;
 const ROW_PITCH = 124;
 
-function rowY(index) {
+export function rowY(index) {
   return PAGE_TOP + index * ROW_PITCH;
 }
 
-function drawRowLabel(index, label) {
+export function drawRowLabel(index, label) {
   drawText(label, 40, rowY(index) + ROW_H / 2, { font: 'bold 27px sans-serif' });
 }
 
 // Nebeneinander liegende Knöpfe gleicher Breite: [id, Text, Aktion, Optionen]
-function drawButtonRow(index, label, items) {
+export function drawButtonRow(index, label, items) {
   drawRowLabel(index, label);
   const w = (ROW_W - GAP * (items.length - 1)) / items.length;
   items.forEach(([id, text, onPress, options], i) => {
@@ -212,7 +214,7 @@ function drawButtonRow(index, label, items) {
   });
 }
 
-function drawStepper(index, label, value, id, onStep, { symbols = ['−', '+'], enabled = true, repeat = true, extra = null } = {}) {
+export function drawStepper(index, label, value, id, onStep, { symbols = ['−', '+'], enabled = true, repeat = true, extra = null } = {}) {
   drawRowLabel(index, label);
   const y = rowY(index);
   const side = 110;
@@ -239,8 +241,21 @@ const PAGES = {
   variants: { title: 'Varianten', draw: drawVariantsPage },
   placement: { title: 'Aufstellen', draw: drawPlacementPage },
   light: { title: 'Licht', draw: drawLightPage },
+  inscription: { title: 'Inschrift', draw: drawInscriptionPage },
+  keyboard: { parent: 'inscription', draw: drawKeyboardPage },
   keys: { title: 'Tasten', draw: drawKeysPage }
 };
+
+const getTab = page => PAGES[page].parent ?? page;
+
+export const isMenuInscriptionPage = () => getTab(currentPage) === 'inscription';
+
+export function openMenuPage(key) {
+  const wasInscription = isMenuInscriptionPage();
+  currentPage = key;
+  if (wasInscription && !isMenuInscriptionPage()) leaveInscriptionPage();
+  invalidateArMenu();
+}
 
 // Kacheln mit Vorschaubild, bei vielen Einträgen auf mehrere Blätter verteilt
 const TILE_COLUMNS = 3;
@@ -472,10 +487,10 @@ function drawMenu() {
   addButton('hide', 'Nur Modell', 924, 30, 236, 78, toggleArLegend);
 
   const tabs = Object.entries(PAGES).filter(([, page]) => !page.parent);
-  const currentTab = PAGES[currentPage].parent ?? currentPage;
+  const currentTab = getTab(currentPage);
   const tabWidth = (MENU_WIDTH - 80 - GAP * (tabs.length - 1)) / tabs.length;
   tabs.forEach(([key, page], i) => {
-    addButton(`page-${key}`, page.title, 40 + i * (tabWidth + GAP), 148, tabWidth, 72, () => { currentPage = key; }, { active: currentTab === key });
+    addButton(`page-${key}`, page.title, 40 + i * (tabWidth + GAP), 148, tabWidth, 72, () => openMenuPage(key), { active: currentTab === key, fontSize: 23 });
   });
 
   PAGES[currentPage].draw();

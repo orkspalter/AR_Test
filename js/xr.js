@@ -53,6 +53,7 @@ import { setTileSizeMeters, rotateUVGrain, applyFinish, applyLibraryPreset } fro
 import { pushUndoSnapshot, undoLastAction } from './project.js';
 import { selectNextVariant } from './variants.js';
 import { isTouchLayout } from './layout.js';
+import { handleInscriptionClick } from './inscription-editor.js';
 
 const controllers = [];
 const grips = [];
@@ -298,6 +299,17 @@ function tryPressMenuButton(i) {
   return true;
 }
 
+const getPartIndex = hit => state.modelParts.findIndex(p => p.mesh === hit.object);
+
+// Neue oder verschobene Inschrift auf die anvisierte Stelle setzen; daneben gezielt bleibt der Modus aktiv
+function tryPlaceInscription(i) {
+  if (!state.inscriptionPlaceMode) return false;
+  aimRayFromController(i);
+  const hit = findModelHit();
+  if (hit && handleInscriptionClick(xrRaycaster, hit, getPartIndex(hit))) pulseController(controllers[i].userData.gamepad);
+  return true;
+}
+
 // Plus / Minus läuft weiter, solange der Trigger gehalten wird und der Laser auf dem Knopf bleibt
 function updateMenuPress(hoveredId) {
   const now = performance.now();
@@ -424,7 +436,7 @@ export function setupXRControllers() {
         const tipPos = new THREE.Vector3();
         grip.getWorldPosition(tipPos);
         recordSlopePoint(tipPos);
-      } else if (tryStartPanelGrab(i, 'select')) {
+      } else if (tryStartPanelGrab(i, 'select') || tryPlaceInscription(i)) {
         st.holdFired = true;
       }
     });
@@ -461,6 +473,9 @@ export function setupXRControllers() {
       const rightIdx = getRightControllerIndex();
       const isLaserCtrl = (i === rightIdx || (rightIdx === -1 && i === 1));
       if (isLaserCtrl && state.hoveredPartIndex >= 0 && state.hoveredPartIndex < state.modelParts.length) {
+        aimRayFromController(i);
+        const hit = findModelHit();
+        if (hit && handleInscriptionClick(xrRaycaster, hit, getPartIndex(hit))) return;
         state.selectedPartIndex = state.hoveredPartIndex;
         syncUIWithSelectedPart();
         flashSelectedParts();
@@ -513,7 +528,7 @@ export function updateLaserAndHover() {
         if (menuPress?.index === i) updateMenuPress(buttonId);
       }
     }
-    const showsModelLaser = modelLaserActive && i === activeLaserIdx;
+    const showsModelLaser = modelLaserActive && (i === activeLaserIdx || state.inscriptionPlaceMode);
     if (panelDistance === null && showsModelLaser) modelHit = findModelHit();
 
     l.line.visible = panelDistance !== null || showsModelLaser;
@@ -529,7 +544,7 @@ export function updateLaserAndHover() {
     l.lineMat.opacity = hasTarget ? 0.92 : 0.30;
     l.dot.material.color.setHex(panelDistance !== null ? 0xff7a00 : 0x00d2ff);
     l.lineMat.color.setHex(panelDistance !== null ? 0x2f7bff : (hasTarget ? 0x00d2ff : 0x74b9ff));
-    if (modelHit) nextHover = state.modelParts.findIndex(p => p.mesh === modelHit.object);
+    if (modelHit) nextHover = getPartIndex(modelHit);
   }
   setMenuHover(hoveredButtonIds);
   setPanelHandleState(panelGrab ? 'grabbed' : (panelHovered ? 'hover' : 'idle'));

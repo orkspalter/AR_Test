@@ -4,6 +4,7 @@ import { FINISH_PRESETS, MAX_UNDO_STEPS, drawRoundedRect } from './config.js';
 import { state, dom, getPrimaryPart } from './state.js';
 import { scene, renderer, getActiveLightingLabel } from './scene.js';
 import { getSlopeSummaryText } from './ground.js';
+import { setInscriptionPlaceMode, syncInscriptionFrame } from './inscription-editor.js';
 import { getDimensionSummaryCm, setDimFrameVisible } from './models.js';
 import { panelColors, arMenuMesh, createPanelMaterial, invalidateArMenu, refreshArMenu } from './menu.js';
 
@@ -141,7 +142,9 @@ export function toggleArLegend() {
     restoreDimFrame();
   } else if (renderer.xr.isPresenting) {
     hideDimFrame();
+    if (state.inscriptionPlaceMode) setInscriptionPlaceMode(false);
   }
+  syncInscriptionFrame();
   updateArHud();
 }
 
