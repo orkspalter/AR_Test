@@ -44,8 +44,7 @@ import {
   applyManualColorFile,
   applyManualNormalFile,
   applyManualRoughnessFile,
-  clearRoughnessMap,
-  loadStoneLibrary
+  clearRoughnessMap
 } from './materials.js';
 import {
   hideProjectNotice,
@@ -71,6 +70,8 @@ import {
   handleXRGamepads
 } from './xr.js';
 import { setTheme, syncThemeButtons } from './menu.js';
+import { clearLibraryOffline, loadLibraries, refreshOfflineStatus, saveLibraryOffline } from './library.js';
+import { exportModel, exportStone } from './library-export.js';
 import { initPages } from './pages.js';
 import { selectNextVariant } from './variants.js';
 import {
@@ -129,6 +130,7 @@ const enableOfflineUse = async () => {
     navigator.storage?.persist?.(); // bittet den Browser, die Kopie nicht selbst zu löschen
     dom.offlineInfo.textContent = 'Offline bereit: Die Seite startet auch ohne Internet.';
     dom.offlineInfo.hidden = false;
+    await refreshOfflineStatus();
   } catch (err) {
     console.warn('Offline-Betrieb nicht verfügbar:', err);
   }
@@ -235,6 +237,10 @@ bindFileInput(dom.texInput, applyManualColorFile);
 bindFileInput(dom.normalInput, applyManualNormalFile);
 bindFileInput(dom.roughnessInput, applyManualRoughnessFile);
 dom.clearRoughnessBtn.addEventListener('click', clearRoughnessMap);
+dom.exportStoneBtn.addEventListener('click', exportStone);
+dom.exportModelBtn.addEventListener('click', exportModel);
+dom.saveLibraryBtn.addEventListener('click', saveLibraryOffline);
+dom.clearLibraryBtn.addEventListener('click', clearLibraryOffline);
 
 // ==========================================================================
 // 7. UI-Events: Kachelgröße, Bearbeitung, Maserung & Wrapping
@@ -613,7 +619,7 @@ syncDesktopSkyButton();
 syncSlopeUI();
 updateCustomerHeader();
 updateUndoButton();
-loadStoneLibrary();
+loadLibraries();
 initXRButton();
 enableOfflineUse();
 

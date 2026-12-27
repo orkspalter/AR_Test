@@ -8,6 +8,7 @@ import { scene, modelGroup, pivotGroup, dimFrameGroup, releaseModelGrab, setMode
 import { applyClippingStateToMaterials, updateModelGroundPosition, updateSlopeVisuals } from './ground.js';
 import { updateArHud } from './hud.js';
 import { createBaseStoneMaterial, pruneTextureCache, updateMetricUVsForPart } from './materials.js';
+import { syncModelLibrary } from './library.js';
 import { renderVariantButtons, resetVariants } from './variants.js';
 import { clearUndoHistory } from './project.js';
 import { clearAllInscriptionMeshes, pruneUnusedAssets } from './inscription.js';
@@ -531,6 +532,7 @@ function commitLoadedModel(nextRaw, file) {
   state.currentModelFileName = file.name;
   state.currentModelFile = file;
   dom.modelFileNameLabel.textContent = file.name;
+  syncModelLibrary();
   if (prevRaw && prevRaw !== nextRaw) disposeLoadedModelRaw(prevRaw);
 }
 

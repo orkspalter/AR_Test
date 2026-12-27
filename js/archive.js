@@ -70,6 +70,17 @@ export async function createZip(entries) {
   return new Blob([...body, ...directory, end], { type: 'application/zip' });
 }
 
+export function downloadBlob(blob, fileName) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 // Liefert Map: Dateiname -> Blob
 export async function readZip(file) {
   const tailStart = Math.max(0, file.size - 65557);

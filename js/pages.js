@@ -12,7 +12,7 @@ const isAvailable = tab => !(state.customerMode && tab.classList.contains('exper
 export function showPage(key) {
   const requested = tabs.find(tab => tab.dataset.page === key);
   // Im Kundenmodus gibt es nicht alle Seiten
-  const active = requested && isAvailable(requested) ? requested : tabs.find(isAvailable);
+  const active = isAvailable(requested) ? requested : tabs.find(tab => tab.dataset.page === 'stone');
   currentPage = active.dataset.page;
   if (currentPage === 'keys') renderKeysPage();
   tabs.forEach(tab => {

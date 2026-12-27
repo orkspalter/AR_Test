@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { LIGHTING_PRESETS, FINISH_PRESETS, MAX_UNDO_STEPS, round4, slugifyFilename } from './config.js';
+import { LIGHTING_PRESETS, FINISH_PRESETS, MAX_UNDO_STEPS, round4, slugify } from './config.js';
 import { state, dom } from './state.js';
 import { refreshPages } from './pages.js';
-import { createZip, isZipFile, readZip } from './archive.js';
+import { createZip, downloadBlob, isZipFile, readZip } from './archive.js';
 import {
   modelGroup,
   applyLightingPreset,
@@ -251,12 +251,30 @@ export async function undoLastAction() {
   }
 }
 
+// Steine aus der Bibliothek wandern mit ins Projekt, damit es auch ohne Internet und nach Änderungen
+// an der Bibliothek vollständig bleibt. Liefert Map: Pfad -> Datei
+async function fetchLibraryTextures() {
+  const parts = state.variants.flatMap(getVariantParts);
+  const paths = new Set(parts.flatMap(part => Object.values(part.textureSources))
+    .filter(source => typeof source === 'string'));
+  const files = new Map();
+  await Promise.all([...paths].map(async path => {
+    try {
+      const res = await fetch(path);
+      if (res.ok) files.set(path, new File([await res.blob()], path.split('/').slice(-2).join('-')));
+    } catch { /* nicht erreichbar: das Projekt verweist dann nur auf die Bibliothek */ }
+  }));
+  return files;
+}
+
 // Vollständige Materialbeschreibung eines Bauteils; addFile nimmt Bilddateien ins Archiv auf
-function serializePart(part, idx, addFile) {
+function serializePart(part, idx, addFile, libraryFiles) {
   const textures = Object.fromEntries(TEXTURE_SLOTS.map(slot => {
     const source = part.textureSources[slot];
     if (!source) return [slot, null];
-    return [slot, source instanceof Blob ? { file: addFile('texturen', source) } : { path: source }];
+    if (source instanceof Blob) return [slot, { file: addFile('texturen', source) }];
+    const file = libraryFiles.get(source);
+    return [slot, { path: source, file: file ? addFile('texturen', file) : null }];
   }));
   return {
     index: idx,
@@ -293,6 +311,7 @@ async function writeProjectArchive() {
     if (!fileNames.has(file)) fileNames.set(file, `${folder}/${fileNames.size + 1}_${file.name}`);
     return fileNames.get(file);
   };
+  const libraryFiles = await fetchLibraryTextures();
   const dims = getOrientedDimensionsCm();
   const { position, rotation } = getModelWorldTransform();
   const projectData = {
@@ -343,7 +362,7 @@ async function writeProjectArchive() {
     activeVariant: state.activeVariant.name,
     variants: state.variants.map(v => ({
       name: v.name,
-      parts: getVariantParts(v).map((part, idx) => serializePart(part, idx, addFile))
+      parts: getVariantParts(v).map((part, idx) => serializePart(part, idx, addFile, libraryFiles))
     })),
     inscriptions: serializeInscriptionsForProject()
   };
@@ -353,17 +372,12 @@ async function writeProjectArchive() {
     { name: PROJECT_JSON_NAME, blob: json },
     ...[...fileNames].map(([file, name]) => ({ name, blob: file }))
   ]);
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = slugifyFilename(projectData.projectName || state.currentModelFileName.replace(/\.[^.]+$/, ''));
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const baseName = projectData.projectName || state.currentModelFileName.replace(/\.[^.]+$/, '');
+  const fileName = `${slugify(baseName, 'naturstein-projekt')}.projekt.zip`;
+  downloadBlob(blob, fileName);
 
   const sizeMb = (blob.size / 1024 / 1024).toFixed(1).replace('.', ',');
-  showProjectNotice(`Projekt gespeichert: ${a.download} (${sizeMb} MB, mit Modell, Texturen und Varianten)`);
+  showProjectNotice(`Projekt gespeichert: ${fileName} (${sizeMb} MB, mit Modell, Texturen und Varianten)`);
 }
 
 const isVec3 = (v) => Array.isArray(v) && v.length === 3 && v.every(n => Number.isFinite(n));
@@ -430,6 +444,8 @@ async function applySavedParts(savedParts, openFile, warnings) {
     // Texturen des vorherigen Projekts dürfen nicht stehen bleiben
     resetPartMaterial(targetPart);
 
+    // Mitgespeicherte Texturen ersetzen einen Stein, der in der Bibliothek fehlt oder gerade nicht erreichbar ist
+    const isEmbedded = Boolean(savedPart.textures?.map?.file);
     if (!savedPart.hasManualColor && (savedPart.libraryKey || savedPart.libraryIndex >= 0)) {
       const libIdx = findLibraryIndexForSavedPart(savedPart);
       if (libIdx >= 0) {
@@ -437,10 +453,10 @@ async function applySavedParts(savedParts, openFile, warnings) {
           await applyLibraryPresetToParts(libIdx, [targetPart], myToken);
         } catch (err) {
           if (myToken !== state.materialLoadToken) return null;
-          warnings.push(`Bibliotheks-Material für „${targetPart.name}“ konnte nicht geladen werden (${err.message}).`);
+          if (!isEmbedded) warnings.push(`Bibliotheks-Material für „${targetPart.name}“ konnte nicht geladen werden (${err.message}).`);
         }
         if (myToken !== state.materialLoadToken) return null;
-      } else {
+      } else if (!isEmbedded) {
         warnings.push(`Material „${savedPart.baseLabel || savedPart.libraryKey}“ für „${targetPart.name}“ fehlt in der aktuellen steine.json.`);
       }
     }
@@ -450,9 +466,10 @@ async function applySavedParts(savedParts, openFile, warnings) {
       const isManual = Boolean(savedPart[flag]);
       if (savedPart.textures && !saved && targetPart.textureSources[slot]) assignTexture(targetPart, slot, null, null);
 
-      const source = await openFile(saved?.file) ?? (isLibraryTexture(saved?.path) ? saved.path : null);
+      const isLoaded = saved?.path && saved.path === targetPart.textureSources[slot];
+      const source = isLoaded ? null : await openFile(saved?.file) ?? (isLibraryTexture(saved?.path) ? saved.path : null);
       if (myToken !== state.materialLoadToken) return null;
-      if (source && source !== targetPart.textureSources[slot]) {
+      if (source) {
         try {
           const { tex } = await loadTextureFromSource(source, slot, targetPart.wrapMode);
           if (myToken !== state.materialLoadToken) {

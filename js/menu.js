@@ -23,6 +23,7 @@ import {
 } from './variants.js';
 import { performTriggerReset, setPositionLocked, togglePlacementMode } from './xr.js';
 import { toggleArLegend, updateArHud } from './hud.js';
+import { getLibraryNotice, getModelTile, showLibraryModel } from './library.js';
 import { getKeyHelp } from './keys.js';
 
 // ==========================================================================
@@ -92,7 +93,7 @@ export const arMenuMesh = new THREE.Mesh(
 arMenuMesh.position.set(0, 0.12, 0);
 arMenuMesh.renderOrder = 1000;
 
-function loadLogo(src) {
+function loadImage(src) {
   const img = new Image();
   img.addEventListener('load', invalidateArMenu);
   img.src = src;
@@ -101,8 +102,8 @@ function loadLogo(src) {
 
 // Dunkle Fassung: weiße Schrift auf transparentem Grund, Bildzeichen im Original-Blau
 const LOGOS = {
-  light: loadLogo('./assets/logo.png'),
-  dark: loadLogo('./assets/logo-dark.png')
+  light: loadImage('./assets/logo.png'),
+  dark: loadImage('./assets/logo-dark.png')
 };
 
 // ==========================================================================
@@ -230,13 +231,95 @@ function drawStepper(index, label, value, id, onStep, { symbols = ['−', '+'], 
 // ==========================================================================
 // 4. Seiten
 // ==========================================================================
+// parent: Unterseite ohne eigenen Reiter
 const PAGES = {
+  models: { title: 'Modelle', draw: drawModelsPage },
   stone: { title: 'Stein', draw: drawStonePage },
+  stones: { parent: 'stone', draw: drawStonesPage },
   variants: { title: 'Varianten', draw: drawVariantsPage },
   placement: { title: 'Aufstellen', draw: drawPlacementPage },
   light: { title: 'Licht', draw: drawLightPage },
   keys: { title: 'Tasten', draw: drawKeysPage }
 };
+
+// Kacheln mit Vorschaubild, bei vielen Einträgen auf mehrere Blätter verteilt
+const TILE_COLUMNS = 3;
+const TILE_ROWS = 4;
+const TILES_PER_SHEET = TILE_COLUMNS * TILE_ROWS;
+const TILE_H = 126;
+const PAGER_Y = PAGE_TOP + TILE_ROWS * (TILE_H + GAP);
+const sheets = { models: 0, stones: 0 };
+const previews = new Map(); // Pfad -> Image
+
+function getPreview(src) {
+  if (!src) return null;
+  if (!previews.has(src)) previews.set(src, loadImage(src));
+  const img = previews.get(src);
+  return img.complete && img.naturalWidth > 0 ? img : null;
+}
+
+// Bricht einen zu langen Text an Wortgrenzen auf zwei um y zentrierte Zeilen um
+function drawLines(text, x, y, maxWidth, options) {
+  ctx.font = options.font;
+  const words = text.split(' ');
+  let count = words.length;
+  while (count > 1 && ctx.measureText(words.slice(0, count).join(' ')).width > maxWidth) count -= 1;
+  const lines = [words.slice(0, count).join(' '), words.slice(count).join(' ')].filter(Boolean);
+  lines.forEach((line, i) => drawText(line, x, y + (i - (lines.length - 1) / 2) * 32, { ...options, maxWidth }));
+}
+
+// getTile liefert { label, active }
+function drawTiles(key, items, getTile, onPress, emptyText) {
+  if (items.length === 0) {
+    drawText(emptyText, 40, rowY(0) + 26, { color: panelColors.muted });
+    return;
+  }
+  const sheetCount = Math.ceil(items.length / TILES_PER_SHEET);
+  const sheet = Math.min(sheets[key], sheetCount - 1);
+  const first = sheet * TILES_PER_SHEET;
+  const w = (MENU_WIDTH - 80 - GAP * (TILE_COLUMNS - 1)) / TILE_COLUMNS;
+
+  items.slice(first, first + TILES_PER_SHEET).forEach((item, i) => {
+    const x = 40 + (i % TILE_COLUMNS) * (w + GAP);
+    const y = PAGE_TOP + Math.floor(i / TILE_COLUMNS) * (TILE_H + GAP);
+    const { label, active } = getTile(item);
+    const preview = getPreview(item.preview);
+    const imageW = preview ? TILE_H - 20 : 0;
+    addButton(`${key}-${first + i}`, '', x, y, w, TILE_H, () => onPress(item, first + i), { active });
+    if (preview) ctx.drawImage(preview, x + 10, y + 10, imageW, imageW);
+    drawLines(label, x + imageW + (w - imageW) / 2, y + TILE_H / 2, w - imageW - 36, {
+      font: 'bold 25px sans-serif',
+      color: active ? panelColors.onBrand : panelColors.accent,
+      align: 'center'
+    });
+  });
+
+  if (sheetCount > 1) {
+    const turn = step => { sheets[key] = (sheet + step + sheetCount) % sheetCount; };
+    addButton(`${key}-prev`, '‹', 40, PAGER_Y, 110, 72, () => turn(-1), { big: true });
+    addButton(`${key}-next`, '›', 170, PAGER_Y, 110, 72, () => turn(1), { big: true });
+    drawText(`Blatt ${sheet + 1} von ${sheetCount}`, 310, PAGER_Y + 37, { font: 'bold 25px sans-serif' });
+  }
+  const notice = getLibraryNotice();
+  if (notice) drawLines(notice, 500, PAGER_Y + 37, 660, { color: panelColors.warning, font: '22px sans-serif' });
+}
+
+function drawModelsPage() {
+  drawTiles('models', state.modelLibrary, getModelTile, showLibraryModel, 'Noch keine Modelle hinterlegt.');
+}
+
+function drawStonesPage() {
+  const { libraryIndex } = getPrimaryPart();
+  drawTiles('stones', state.stoneLibrary,
+    item => ({ label: item.name, active: item === state.stoneLibrary[libraryIndex] }),
+    (item, idx) => applyLibraryPreset(idx).finally(invalidateArMenu),
+    'Noch keine Steine hinterlegt.');
+}
+
+function openStonesPage() {
+  sheets.stones = Math.floor(Math.max(0, getPrimaryPart().libraryIndex) / TILES_PER_SHEET);
+  currentPage = 'stones';
+}
 
 function drawStonePage() {
   const primary = getPrimaryPart();
@@ -252,7 +335,10 @@ function drawStonePage() {
     // Vor der ersten Auswahl (-1) führt „zurück“ zum letzten Stein
     applyLibraryPreset((step < 0 ? Math.max(0, state.currentLibIndex) : state.currentLibIndex) + step);
   }, {
-    symbols: ['‹', '›'], enabled: state.stoneLibrary.length > 0, repeat: false
+    symbols: ['‹', '›'],
+    enabled: state.stoneLibrary.length > 0,
+    repeat: false,
+    extra: { label: 'Auswahl', enabled: state.stoneLibrary.length > 0, onPress: openStonesPage }
   });
 
   drawButtonRow(2, 'Bearbeitung', finishKeys.map(key => [
@@ -385,10 +471,11 @@ function drawMenu() {
   addButton('undo', `Rückgängig (${undoCount}/${MAX_UNDO_STEPS})`, 620, 30, 290, 78, undoLastAction, { enabled: undoCount > 0 });
   addButton('hide', 'Nur Modell', 924, 30, 236, 78, toggleArLegend);
 
-  const tabs = Object.entries(PAGES);
+  const tabs = Object.entries(PAGES).filter(([, page]) => !page.parent);
+  const currentTab = PAGES[currentPage].parent ?? currentPage;
   const tabWidth = (MENU_WIDTH - 80 - GAP * (tabs.length - 1)) / tabs.length;
   tabs.forEach(([key, page], i) => {
-    addButton(`page-${key}`, page.title, 40 + i * (tabWidth + GAP), 148, tabWidth, 72, () => { currentPage = key; }, { active: currentPage === key });
+    addButton(`page-${key}`, page.title, 40 + i * (tabWidth + GAP), 148, tabWidth, 72, () => { currentPage = key; }, { active: currentTab === key });
   });
 
   PAGES[currentPage].draw();

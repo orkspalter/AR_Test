@@ -100,10 +100,6 @@ export function updateMaterialLabel(part) {
   part.materialLabel = segments.join(' + ');
 }
 
-export function getLibraryKey(item, idx) {
-  return item.id || item.color || item.colorMap || item.name || item.titel || `idx_${idx}`;
-}
-
 export function updateMetricUVsForPart(part) {
   const geometry = part.mesh.geometry;
   if (!geometry || !geometry.attributes.position) return;
@@ -161,7 +157,7 @@ export function updateMetricUVsForPart(part) {
   geometry.attributes.uv.needsUpdate = true;
 }
 
-function createSafeCanvasFromImage(img, maxDim) {
+export function createSafeCanvasFromImage(img, maxDim) {
   const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
   const w = Math.max(1, Math.round(img.width * scale));
   const h = Math.max(1, Math.round(img.height * scale));
@@ -362,23 +358,12 @@ export function clearRoughnessMap() {
   syncUIWithSelectedPart();
 }
 
-export function findLibraryIndexForSavedPart(savedPart) {
-  if (state.stoneLibrary.length === 0) return -1;
-  const key = savedPart.libraryKey;
-  if (key) {
-    const byId = state.stoneLibrary.findIndex(item => item.id && item.id === key);
-    if (byId >= 0) return byId;
-    const byColor = state.stoneLibrary.findIndex(item => (item.color || item.colorMap) === key);
-    if (byColor >= 0) return byColor;
-    const byName = state.stoneLibrary.findIndex(item => (item.name || item.titel) === key);
-    if (byName >= 0) return byName;
-  }
-  if (
-    typeof savedPart.libraryIndex === 'number' &&
-    savedPart.libraryIndex >= 0 &&
-    savedPart.libraryIndex < state.stoneLibrary.length
-  ) {
-    return savedPart.libraryIndex;
+// Ältere Projekte speicherten statt der ID den Pfad oder Namen, ganz alte nur die Position in der Liste
+export function findLibraryIndexForSavedPart({ libraryKey: key, libraryIndex: idx }) {
+  if (!key) return state.stoneLibrary[idx] ? idx : -1;
+  for (const field of ['id', 'color', 'name']) {
+    const found = state.stoneLibrary.findIndex(item => item[field] === key);
+    if (found >= 0) return found;
   }
   return -1;
 }
@@ -387,15 +372,7 @@ export async function applyLibraryPresetToParts(index, targets, expectedToken = 
   if (state.stoneLibrary.length === 0 || targets.length === 0) return;
   const libIdx = (index + state.stoneLibrary.length) % state.stoneLibrary.length;
   const item = state.stoneLibrary[libIdx];
-  const libKey = getLibraryKey(item, libIdx);
-
-  const title = item.name || item.titel || `Stein #${libIdx + 1}`;
-  const colorPath = item.color || item.colorMap;
-  const normalPath = item.normal || item.normalMap;
-  const roughPath = item.roughness || item.roughnessMap;
-  const tileCm = item.tileCm || item.kachelCm;
-  const finish = item.finish || item.bearbeitung;
-  const wrap = item.wrap;
+  const { name: title, color: colorPath, normal: normalPath, roughness: roughPath, tileCm, finish, wrap } = item;
   const targetWrap = (wrap === 'mirror' || wrap === 'mirrored')
     ? THREE.MirroredRepeatWrapping
     : (wrap === 'repeat' ? THREE.RepeatWrapping : targets[0].wrapMode);
@@ -435,7 +412,7 @@ export async function applyLibraryPresetToParts(index, targets, expectedToken = 
       part.roughnessLabel = newRough ? `Roughness (${roughRes.width}×${roughRes.height})` : '';
 
       part.libraryIndex = libIdx;
-      part.libraryKey = libKey;
+      part.libraryKey = item.id;
       part.hasManualColor = false;
       part.hasManualNormal = false;
       part.hasManualRoughness = false;
@@ -462,8 +439,7 @@ export async function applyLibraryPresetToParts(index, targets, expectedToken = 
 export async function applyLibraryPreset(index) {
   if (state.stoneLibrary.length === 0) return;
   state.currentLibIndex = (index + state.stoneLibrary.length) % state.stoneLibrary.length;
-  const item = state.stoneLibrary[state.currentLibIndex];
-  const title = item.name || item.titel || `Stein #${state.currentLibIndex + 1}`;
+  const title = state.stoneLibrary[state.currentLibIndex].name;
   pushUndoSnapshot(`Material: ${title}`);
   const myToken = ++state.materialLoadToken;
 
@@ -475,40 +451,5 @@ export async function applyLibraryPreset(index) {
     if (myToken === state.materialLoadToken) syncUIWithSelectedPart();
   } catch (err) {
     if (myToken === state.materialLoadToken) dom.errBox.textContent = err.message;
-  }
-}
-
-export async function loadStoneLibrary() {
-  try {
-    const res = await fetch('./steine.json', { cache: 'no-store' });
-    if (!res.ok) throw new Error('Nicht gefunden');
-    const text = (await res.text()).trim();
-    if (text) {
-      try {
-        const data = JSON.parse(text);
-        const list = Array.isArray(data) ? data : data?.steine;
-        state.stoneLibrary = Array.isArray(list) ? list.filter(item => item && typeof item === 'object') : [];
-      } catch (err) {
-        dom.libraryContent.textContent = `steine.json ist fehlerhaft: ${err.message}`;
-        return;
-      }
-    }
-
-    if (state.stoneLibrary.length === 0) {
-      dom.libraryContent.textContent = 'Noch keine Steine hinterlegt';
-      return;
-    }
-
-    dom.libraryContent.innerHTML = '';
-    state.stoneLibrary.forEach((item, idx) => {
-      const btn = document.createElement('button');
-      btn.className = 'libBtn';
-      btn.textContent = item.name || item.titel || `Material ${idx + 1}`;
-      btn.addEventListener('click', () => applyLibraryPreset(idx));
-      dom.libraryContent.appendChild(btn);
-    });
-    syncUIWithSelectedPart();
-  } catch (_) {
-    dom.libraryContent.textContent = 'Keine steine.json im Ordner (manueller Upload aktiv)';
   }
 }

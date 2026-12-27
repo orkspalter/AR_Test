@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>Steam Frame STL/GLB AR/VR Viewer – Naturstein Werkstatt</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./styles.css?v=2">
+  <link rel="stylesheet" href="./styles.css?v=3">
   <script>
     // Vor dem ersten Zeichnen, damit der Dunkelmodus nicht hell aufblitzt (Umschalten: setTheme in js/menu.js)
     try {
@@ -38,6 +38,7 @@
     <!-- Reiter: Reihenfolge und Namen wie im Brillenmenü, dazu Projekt und Inschrift -->
     <div class="tabs" id="pageTabs" role="tablist" aria-label="Menüseiten">
       <button type="button" role="tab" id="tab-project" data-page="project" aria-controls="page-project" class="expert-only">Projekt</button>
+      <button type="button" role="tab" id="tab-models" data-page="models" aria-controls="page-models">Modelle</button>
       <button type="button" role="tab" id="tab-stone" data-page="stone" aria-controls="page-stone">Stein</button>
       <button type="button" role="tab" id="tab-variants" data-page="variants" aria-controls="page-variants">Varianten</button>
       <button type="button" role="tab" id="tab-placement" data-page="placement" aria-controls="page-placement">Aufstellen</button>
@@ -83,6 +84,21 @@
         <p id="offlineInfo" class="note" role="status" hidden></p>
       </section>
 
+      <!-- Modellbibliothek (beide Modi) -->
+      <section id="page-models" role="tabpanel" aria-labelledby="tab-models" hidden>
+        <div id="modelLibrary" class="tiles note">Lade Modelle…</div>
+        <div class="row expert-only" role="group" aria-labelledby="modelExportLabel">
+          <span class="label" id="modelExportLabel">Aufnehmen</span>
+          <button type="button" id="exportModelBtn" title="Erzeugt ein ZIP mit Modell, Vorschaubild und ergänzter modelle.json zum Hochladen auf GitHub">Modell für die Bibliothek exportieren</button>
+        </div>
+        <div class="row expert-only" role="group" aria-labelledby="libraryOfflineLabel">
+          <span class="label" id="libraryOfflineLabel">Ohne Internet</span>
+          <button type="button" id="saveLibraryBtn" title="Lädt alle Steine und Modelle auf dieses Gerät">Bibliothek speichern</button>
+          <button type="button" id="clearLibraryBtn" title="Entfernt gespeicherte Steine und Modelle von diesem Gerät">Speicher leeren</button>
+          <span id="libraryOfflineInfo" class="note note-line" role="status"></span>
+        </div>
+      </section>
+
       <!-- Stein (beide Modi) -->
       <section id="page-stone" role="tabpanel" aria-labelledby="tab-stone" hidden>
         <div class="row" role="group" aria-labelledby="partsLabel">
@@ -91,7 +107,7 @@
         </div>
         <div class="row" role="group" aria-labelledby="libraryLabel">
           <span class="label" id="libraryLabel">Material</span>
-          <div id="libraryContent" class="controls note">Lade Materialien…</div>
+          <div id="libraryContent" class="tiles note">Lade Materialien…</div>
         </div>
         <div class="row expert-only" role="group" aria-labelledby="textureLabel">
           <span class="label" id="textureLabel">Eigene Texturen</span>
@@ -108,6 +124,10 @@
             <input type="file" id="roughnessInput" accept=".png,.webp,image/png,image/webp">
           </label>
           <button type="button" id="clearRoughnessBtn" class="btn-icon" aria-label="Roughness-Map entfernen" title="Roughness-Map entfernen">×</button>
+        </div>
+        <div class="row expert-only" role="group" aria-labelledby="stoneExportLabel">
+          <span class="label" id="stoneExportLabel">Aufnehmen</span>
+          <button type="button" id="exportStoneBtn" title="Erzeugt ein ZIP mit verkleinerten Texturen und ergänzter steine.json zum Hochladen auf GitHub">Stein für die Bibliothek exportieren</button>
         </div>
         <div class="row" role="group" aria-labelledby="finishLabel">
           <span class="label" id="finishLabel">Bearbeitung</span>
@@ -326,6 +346,6 @@
     }, 10000);
   </script>
 
-  <script type="module" src="./js/main.js?v=2"></script>
+  <script type="module" src="./js/main.js?v=3"></script>
 </body>
 </html>

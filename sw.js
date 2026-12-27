@@ -4,11 +4,15 @@
 // Beim Öffnen wird kurz nach einer neuen Fassung gesucht. Ist das Netz weg oder zu langsam, startet
 // sofort die gespeicherte Kopie. Eine neue Fassung gilt erst, wenn alle Dateien geladen sind.
 // Neue Dateien der Seite müssen in FILES eingetragen werden.
+//
+// Steine und Modelle der Bibliothek liegen getrennt davon in LIBRARY_CACHE und werden erst gespeichert,
+// wenn sie benutzt oder in js/library.js gesammelt geladen werden.
 // ==========================================================================
 const FILES = [
   './',
   'styles.css',
   'steine.json',
+  'modelle.json',
   'assets/logo.png',
   'assets/logo-dark.png',
   'js/archive.js',
@@ -17,6 +21,8 @@ const FILES = [
   'js/hud.js',
   'js/inscription.js',
   'js/keys.js',
+  'js/library.js',
+  'js/library-export.js',
   'js/main.js',
   'js/materials.js',
   'js/menu.js',
@@ -42,6 +48,9 @@ const SCOPE = self.registration.scope;
 // Der Cache-Speicher gilt für die ganze Domain, der Name trennt daher die Ordner
 const PREFIX = `ar-viewer:${SCOPE}:`;
 const META_CACHE = `${PREFIX}meta`;
+const LIBRARY_CACHE = `${PREFIX}library`; // Name auch in js/library.js
+const LIBRARY_LISTS = ['steine.json', 'modelle.json'];
+const LIBRARY_FILE = /\.(webp|png|jpe?g|glb|gltf|stl|obj)$/i;
 const META_URL = `${SCOPE}__offline-meta`;
 
 async function readMeta() {
@@ -59,20 +68,32 @@ async function fetchFresh(url) {
   return res;
 }
 
-// Texturen aus steine.json gehören zur Offline-Kopie; einzelne fehlende verhindern sie nicht
-async function fetchLibraryTextures(libraryResponse) {
-  let list = [];
-  try {
-    const data = JSON.parse(await libraryResponse.clone().text());
-    list = Array.isArray(data) ? data : data.steine ?? [];
-  } catch { /* leer oder fehlerhaft: die Seite meldet das selbst */ }
-  const urls = new Set(list.filter(Boolean)
-    .flatMap(s => [s.color ?? s.colorMap, s.normal ?? s.normalMap, s.roughness ?? s.roughnessMap])
-    .filter(path => typeof path === 'string' && path)
-    .map(path => new URL(path, SCOPE).href)
-    .filter(url => url.startsWith(self.location.origin)));
-  const results = await Promise.allSettled([...urls].map(async url => [url, await fetchFresh(url)]));
-  return results.filter(r => r.status === 'fulfilled').map(r => r.value);
+// Alle Bild- und Modellpfade aus den Listen; null, wenn eine Liste nicht lesbar ist
+async function readLibraryFiles(cacheName) {
+  const urls = new Set();
+  for (const list of LIBRARY_LISTS) {
+    const res = await caches.match(new URL(list, SCOPE).href, { cacheName });
+    const text = res ? (await res.text()).trim() : '';
+    if (!text) continue;
+    try {
+      JSON.parse(text, (key, value) => {
+        if (typeof value === 'string' && LIBRARY_FILE.test(value)) urls.add(new URL(value, SCOPE).href);
+        return value;
+      });
+    } catch {
+      return null; // die Seite meldet den Fehler selbst
+    }
+  }
+  return urls;
+}
+
+// Aus der Bibliothek gelöschte Dateien auch vom Gerät entfernen
+async function pruneLibrary(cacheName) {
+  const files = await readLibraryFiles(cacheName);
+  if (!files) return;
+  const cache = await caches.open(LIBRARY_CACHE);
+  const unused = (await cache.keys()).filter(request => !files.has(request.url));
+  await Promise.all(unused.map(request => cache.delete(request)));
 }
 
 async function signature(res) {
@@ -98,8 +119,6 @@ async function buildSnapshot() {
     const url = new URL(file, SCOPE).href;
     return [url, await fetchFresh(url)];
   }));
-  const library = entries.find(([url]) => url.endsWith('/steine.json'))[1];
-  entries.push(...await fetchLibraryTextures(library));
 
   const meta = await readMeta();
   if (await matchesCache(entries, meta.pending ?? meta.current)) return;
@@ -121,8 +140,9 @@ async function activatePending() {
   if (!meta.pending) return meta.current;
   await writeMeta({ current: meta.pending, pending: null });
   const outdated = (await caches.keys())
-    .filter(key => key.startsWith(PREFIX) && key !== META_CACHE && key !== meta.pending);
+    .filter(key => key.startsWith(PREFIX) && ![META_CACHE, LIBRARY_CACHE, meta.pending].includes(key));
   await Promise.all(outdated.map(key => caches.delete(key)));
+  await pruneLibrary(meta.pending);
   return meta.pending;
 }
 
@@ -142,11 +162,31 @@ async function respondToPage(event) {
   return (current && await caches.match(SCOPE, { cacheName: current })) || fetch(event.request);
 }
 
-async function respondToAsset(request) {
+async function respondToAsset(event) {
+  const { request } = event;
   const { current, pending } = await readMeta();
   const cacheName = current ?? pending;
   const cached = cacheName && await caches.match(request.url, { cacheName, ignoreSearch: true });
-  return cached || fetch(request);
+  if (cached) return cached;
+  const libraryFiles = cacheName && await readLibraryFiles(cacheName);
+  return libraryFiles?.has(request.url) ? respondToLibraryFile(event) : fetch(request);
+}
+
+// Gespeicherte Fassung sofort liefern, im Hintergrund prüfen, ob sie noch aktuell ist
+async function respondToLibraryFile(event) {
+  const { url } = event.request;
+  const cache = await caches.open(LIBRARY_CACHE);
+  const cached = await cache.match(url);
+  if (cached) {
+    const etag = cached.headers.get('etag');
+    event.waitUntil(fetch(url, etag ? { headers: { 'If-None-Match': etag } } : { cache: 'no-cache' })
+      .then(res => (res.ok ? cache.put(url, res) : undefined))
+      .catch(() => { /* offline oder Speicher voll: gespeicherte Fassung bleibt */ }));
+    return cached;
+  }
+  const res = await fetch(url);
+  if (res.ok) await cache.put(url, res.clone()).catch(() => { /* Speicher voll */ });
+  return res;
 }
 
 self.addEventListener('fetch', event => {
@@ -157,5 +197,5 @@ self.addEventListener('fetch', event => {
     if (page === '' || page === 'index.html') event.respondWith(respondToPage(event));
     return;
   }
-  event.respondWith(respondToAsset(request));
+  event.respondWith(respondToAsset(event));
 });

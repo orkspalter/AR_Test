@@ -175,7 +175,7 @@ export function round4(n) {
   return res === 0 ? 0 : res;
 }
 
-export function slugifyFilename(name) {
+export function slugify(name, fallback) {
   const cleaned = String(name ?? '')
     .trim()
     .normalize('NFC')
@@ -185,7 +185,7 @@ export function slugifyFilename(name) {
     .replace(/^-+|-+$/g, '')
     .slice(0, 80)
     .replace(/-+$/g, '');
-  return `${cleaned || 'naturstein-projekt'}.projekt.zip`;
+  return cleaned || fallback;
 }
 
 export function withTimeout(promise, ms) {
