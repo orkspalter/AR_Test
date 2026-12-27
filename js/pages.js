@@ -1,5 +1,6 @@
 import { state, dom } from './state.js';
 import { getKeyHelp } from './keys.js';
+import { isTouchLayout } from './layout.js';
 
 // ==========================================================================
 // Reiter des PC-Menüs
@@ -7,11 +8,12 @@ import { getKeyHelp } from './keys.js';
 const tabs = [...dom.pageTabs.querySelectorAll('[role="tab"]')];
 let currentPage = 'project';
 
-const isAvailable = tab => !(state.customerMode && tab.classList.contains('expert-only'));
+const isAvailable = tab => !(state.customerMode && tab.classList.contains('expert-only'))
+  && !(isTouchLayout() && tab.classList.contains('desktop-only'));
 
 export function showPage(key) {
   const requested = tabs.find(tab => tab.dataset.page === key);
-  // Im Kundenmodus gibt es nicht alle Seiten
+  // Im Kundenmodus und in der Touch-Ansicht gibt es nicht alle Seiten
   const active = isAvailable(requested) ? requested : tabs.find(tab => tab.dataset.page === 'stone');
   currentPage = active.dataset.page;
   if (currentPage === 'keys') renderKeysPage();
@@ -22,9 +24,11 @@ export function showPage(key) {
     tab.tabIndex = selected ? 0 : -1;
     document.getElementById(tab.getAttribute('aria-controls')).hidden = !selected;
   });
+  // Touch: Reiter liegen in einer wischbaren Zeile
+  if (isTouchLayout()) active.scrollIntoView({ block: 'nearest', inline: 'center' });
 }
 
-// Nach dem Wechsel des Kundenmodus prüfen, ob die offene Seite noch erlaubt ist
+// Nach dem Wechsel von Kundenmodus oder Ansicht prüfen, ob die offene Seite noch erlaubt ist
 export function refreshPages() {
   showPage(currentPage);
 }

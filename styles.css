@@ -77,7 +77,9 @@ body {
 }
 
 #ui.customer-mode .expert-only,
-#ui:not(.customer-mode) .customer-only {
+#ui:not(.customer-mode) .customer-only,
+:root[data-layout="touch"] .desktop-only,
+:root:not([data-layout="touch"]) .touch-only {
   display: none !important;
 }
 
@@ -512,5 +514,203 @@ textarea:focus-visible,
     right: 10px;
     left: 10px;
     bottom: 14px;
+  }
+}
+
+/* ==========================================================================
+   8. Touch-Ansicht (Handy & Tablet, siehe js/layout.js)
+   Hochformat: Menü als Leiste unten. Querformat: schmale Leiste links.
+   ========================================================================== */
+:root[data-layout="touch"] {
+  --side-panel: clamp(330px, 46vw, 400px);
+
+  /* Herunterziehen soll die Seite nicht versehentlich neu laden */
+  overscroll-behavior: none;
+}
+
+:root[data-layout="touch"] body {
+  overscroll-behavior: none;
+}
+
+:root[data-layout="touch"] #ui {
+  position: fixed;
+  inset: auto 0 0;
+  width: 100%;
+  height: 54vh;
+  height: 54dvh;
+  max-height: none;
+  padding-bottom: env(safe-area-inset-bottom);
+  border-width: 2px 0 0;
+  border-radius: 18px 18px 0 0;
+}
+
+:root[data-layout="touch"] #ui.collapsed {
+  height: auto;
+}
+
+:root[data-layout="touch"] #ui.collapsed :is(.tabs, .pages) {
+  display: none;
+}
+
+/* Kopfzeile: Griff zum Wischen, das Logo steht frei über dem Modell */
+:root[data-layout="touch"] .panel-header {
+  position: relative;
+  flex: none;
+  padding: 16px 12px 6px;
+  touch-action: none;
+}
+
+:root[data-layout="touch"] .panel-header::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  left: calc(50% - 22px);
+  width: 44px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+}
+
+:root[data-layout="touch"] .logo {
+  position: fixed;
+  top: calc(10px + env(safe-area-inset-top));
+  left: calc(10px + env(safe-area-inset-left));
+  height: 44px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--header);
+  pointer-events: none;
+}
+
+:root[data-layout="touch"] .header-actions {
+  width: 100%;
+}
+
+:root[data-layout="touch"] .header-actions button {
+  flex: 1 1 auto;
+  min-width: max-content;
+  padding: 4px 8px;
+  font-size: 13px;
+}
+
+/* Darf als einziger umbrechen: „Rückgängig“ über „(0/10)“ */
+:root[data-layout="touch"] #undoBtn {
+  min-width: min-content;
+  overflow-wrap: normal;
+}
+
+/* Reiter in einer wischbaren Zeile */
+:root[data-layout="touch"] .tabs {
+  flex: none;
+  flex-wrap: nowrap;
+  padding: 8px 12px;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+:root[data-layout="touch"] .tabs button {
+  flex: 1 0 auto;
+  padding: 0 14px;
+}
+
+:root[data-layout="touch"] .pages {
+  padding: 0 12px 14px;
+  overscroll-behavior: contain;
+}
+
+:root[data-layout="touch"] .row {
+  padding-left: 0;
+}
+
+:root[data-layout="touch"] .label {
+  width: 100%;
+  margin-left: 0;
+}
+
+:root[data-layout="touch"] .controls {
+  flex-basis: 100%;
+}
+
+:root[data-layout="touch"] .tiles {
+  max-height: none;
+}
+
+/* Fingergroße Bedienelemente */
+:root[data-layout="touch"] :is(button, .fileBtn) {
+  min-height: 44px;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+:root[data-layout="touch"] .btn-icon {
+  min-width: 44px;
+}
+
+:root[data-layout="touch"] input[type="range"] {
+  height: 44px;
+}
+
+/* Unter 16 px zoomt Safari beim Antippen in das Feld hinein */
+:root[data-layout="touch"] :is(input[type="text"], textarea, select) {
+  min-height: 44px;
+  font-size: 16px;
+}
+
+:root[data-layout="touch"] .panel-footer {
+  flex: none;
+  padding: 6px 12px 8px;
+  font-size: 12px;
+}
+
+:root[data-layout="touch"] #xrButton {
+  position: fixed;
+  top: calc(10px + env(safe-area-inset-top));
+  right: calc(10px + env(safe-area-inset-right));
+  bottom: auto;
+  left: auto;
+  padding: 0 16px;
+  font-size: 14px;
+}
+
+@media (orientation: landscape) {
+  :root[data-layout="touch"] #ui {
+    inset: 0 auto 0 0;
+    width: calc(var(--side-panel) + env(safe-area-inset-left));
+    height: auto;
+    padding-left: env(safe-area-inset-left);
+    border-width: 0 2px 0 0;
+    border-radius: 0;
+  }
+
+  :root[data-layout="touch"] #ui.collapsed {
+    bottom: auto;
+    border-width: 0 2px 2px 0;
+    border-radius: 0 0 16px;
+  }
+
+  :root[data-layout="touch"] .panel-header {
+    padding-top: 8px;
+  }
+
+  :root[data-layout="touch"] .panel-header::before {
+    display: none;
+  }
+
+  :root[data-layout="touch"] .logo {
+    left: calc(var(--side-panel) + 12px + env(safe-area-inset-left));
+  }
+
+  :root[data-layout="touch"] #xrButton {
+    top: auto;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+}
+
+/* Handy quer: Höhe ist knapp */
+@media (orientation: landscape) and (max-height: 480px) {
+  :root[data-layout="touch"] #dims {
+    display: none;
   }
 }

@@ -4,9 +4,11 @@ import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { LIGHTING_PRESETS, clamp01, smoothstep } from './config.js';
 import { state, dom } from './state.js';
 import { updateArHud } from './hud.js';
+import { isBottomSheet, isTouchLayout } from './layout.js';
 
 const DESKTOP_FOV = 70;
 const MIN_FREE_VIEW_PX = 220;
+const MAX_TOUCH_PIXEL_RATIO = 2; // Handys melden 3 und mehr: kostet Akku, ohne sichtbar schärfer zu sein
 
 export const scene = new THREE.Scene();
 export const camera = new THREE.PerspectiveCamera(DESKTOP_FOV, window.innerWidth / window.innerHeight, 0.01, 100);
@@ -328,17 +330,23 @@ export async function loadCustomHdri(file) {
   }
 }
 
-// Verschiebt den Bildmittelpunkt in den freien Bereich neben dem Bedienfeld
+// Verschiebt den Bildmittelpunkt in den freien Bereich neben oder über dem Bedienfeld
 export function updateDesktopView() {
   if (renderer.xr.isPresenting) return;
   const w = window.innerWidth;
   const h = window.innerHeight;
-  const panelRight = dom.ui ? dom.ui.getBoundingClientRect().right : 0;
-  const shift = w - panelRight >= MIN_FREE_VIEW_PX ? Math.round(panelRight / 2) : 0;
+  const panel = dom.ui?.getBoundingClientRect();
+  let shiftX = 0;
+  let shiftY = 0;
+  if (panel && isBottomSheet()) {
+    shiftY = Math.round((h - panel.top) / 2);
+  } else if (panel && !dom.ui.classList.contains('collapsed') && w - panel.right >= MIN_FREE_VIEW_PX) {
+    shiftX = Math.round(panel.right / 2);
+  }
 
   camera.fov = DESKTOP_FOV; // WebXR überschreibt fov während der Sitzung
-  if (shift > 0) {
-    camera.setViewOffset(w, h, -shift, 0, w, h);
+  if (shiftX > 0 || shiftY > 0) {
+    camera.setViewOffset(w, h, -shiftX, shiftY, w, h);
   } else {
     camera.aspect = w / h;
     camera.clearViewOffset();
@@ -348,6 +356,7 @@ export function updateDesktopView() {
 
 export function handleResize() {
   if (renderer.xr.isPresenting) return;
+  renderer.setPixelRatio(isTouchLayout() ? Math.min(window.devicePixelRatio, MAX_TOUCH_PIXEL_RATIO) : window.devicePixelRatio);
   renderer.setSize(window.innerWidth, window.innerHeight);
   updateDesktopView();
 }

@@ -2,16 +2,32 @@
 <html lang="de">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
   <title>Steam Frame STL/GLB AR/VR Viewer – Naturstein Werkstatt</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./styles.css?v=3">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-title" content="Schele AR">
+  <link rel="stylesheet" href="./styles.css?v=4">
   <script>
     // Vor dem ersten Zeichnen, damit der Dunkelmodus nicht hell aufblitzt (Umschalten: setTheme in js/menu.js)
     try {
       if (localStorage.getItem('arMenuTheme') === 'dark') document.documentElement.dataset.theme = 'dark';
     } catch { /* Speicher gesperrt: heller Modus */ }
+
+    // Ansicht für PC oder Touch (Umschalten: js/layout.js)
+    {
+      const root = document.documentElement;
+      let preference = 'auto';
+      try {
+        const saved = localStorage.getItem('arLayout');
+        if (saved === 'touch' || saved === 'desktop') preference = saved;
+      } catch { /* Speicher gesperrt: automatisch */ }
+      const touch = preference === 'touch' || (preference === 'auto' && matchMedia('(pointer: coarse)').matches);
+      root.dataset.layoutPreference = preference;
+      root.dataset.layout = touch ? 'touch' : 'desktop';
+    }
   </script>
   <script type="importmap">
     {
@@ -32,6 +48,7 @@
         <button type="button" id="undoBtn" disabled title="Letzte Änderung rückgängig machen (Strg+Z oder Steuerkreuz oben 0,6 s halten)">Rückgängig (0/10)</button>
         <button type="button" id="customerModeBtn" class="expert-only" title="Blendet technische Einstellungen für Kundengespräche aus (Taste K)">Kundenmodus</button>
         <button type="button" id="exitCustomerBtn" class="customer-only" title="Zurück zur vollständigen Werkstattansicht (Taste K)">Werkstattmodus</button>
+        <button type="button" id="collapseBtn" class="touch-only" aria-controls="ui" aria-expanded="true" title="Menü auf- oder zuklappen">Menü ▾</button>
       </div>
     </header>
 
@@ -44,7 +61,7 @@
       <button type="button" role="tab" id="tab-placement" data-page="placement" aria-controls="page-placement">Aufstellen</button>
       <button type="button" role="tab" id="tab-light" data-page="light" aria-controls="page-light">Licht</button>
       <button type="button" role="tab" id="tab-inscription" data-page="inscription" aria-controls="page-inscription" class="expert-only">Inschrift</button>
-      <button type="button" role="tab" id="tab-keys" data-page="keys" aria-controls="page-keys" class="expert-only">Tasten</button>
+      <button type="button" role="tab" id="tab-keys" data-page="keys" aria-controls="page-keys" class="expert-only desktop-only">Tasten</button>
     </div>
 
     <div class="pages">
@@ -178,7 +195,7 @@
         </div>
         <div class="row" role="group" aria-labelledby="slopeLabel">
           <span class="label" id="slopeLabel">Gefälle</span>
-          <button type="button" id="slopeCalibBtn" title="Im AR/VR-Modus 3 Bodenpunkte mit Controller-Spitze + Trigger antippen">Messen (3 Punkte)</button>
+          <button type="button" id="slopeCalibBtn" class="desktop-only" title="Im AR/VR-Modus 3 Bodenpunkte mit Controller-Spitze + Trigger antippen">Messen (3 Punkte)</button>
           <button type="button" id="slopeResetBtn" title="Boden wieder eben setzen">Zurücksetzen</button>
           <span id="slopeInfo" class="note note-line">Boden: eben</span>
         </div>
@@ -186,7 +203,7 @@
           <span class="label" id="viewLabel">Anzeige</span>
           <button type="button" id="dimFrameBtn" class="active">Maßrahmen: AN</button>
           <button type="button" id="groundClipBtn" class="active" title="Schneidet versenkte Teile sauber an der Bodenebene ab">Bodenschnitt: AN</button>
-          <button type="button" id="legendBtn" class="expert-only" title="Menü in der Brille beim Start zeigen">Brillenmenü: AUS</button>
+          <button type="button" id="legendBtn" class="expert-only desktop-only" title="Menü in der Brille beim Start zeigen">Brillenmenü: AUS</button>
         </div>
       </section>
 
@@ -217,7 +234,13 @@
           <button type="button" class="themeBtn" data-theme-key="light" title="Gilt für PC und Brille">Hell</button>
           <button type="button" class="themeBtn" data-theme-key="dark" title="Gilt für PC und Brille">Dunkel</button>
         </div>
-        <div class="row expert-only" role="group" aria-labelledby="bgLabel">
+        <div class="row expert-only" role="group" aria-labelledby="layoutLabel">
+          <span class="label" id="layoutLabel">Ansicht</span>
+          <button type="button" class="layoutBtn" data-layout-key="auto" title="Richtet sich nach dem Gerät">Automatisch</button>
+          <button type="button" class="layoutBtn" data-layout-key="desktop">PC</button>
+          <button type="button" class="layoutBtn" data-layout-key="touch">Touch</button>
+        </div>
+        <div class="row expert-only desktop-only" role="group" aria-labelledby="bgLabel">
           <span class="label" id="bgLabel">VR-Hintergrund</span>
           <button type="button" id="bgGreen" class="active">Grün</button>
           <button type="button" id="bgBlack">Schwarz</button>
@@ -346,6 +369,6 @@
     }, 10000);
   </script>
 
-  <script type="module" src="./js/main.js?v=3"></script>
+  <script type="module" src="./js/main.js?v=4"></script>
 </body>
 </html>

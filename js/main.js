@@ -72,7 +72,8 @@ import {
 import { setTheme, syncThemeButtons } from './menu.js';
 import { clearLibraryOffline, loadLibraries, refreshOfflineStatus, saveLibraryOffline } from './library.js';
 import { exportModel, exportStone } from './library-export.js';
-import { initPages } from './pages.js';
+import { initPages, refreshPages } from './pages.js';
+import { initLayout, onLayoutChange } from './layout.js';
 import { selectNextVariant } from './variants.js';
 import {
   INSCRIPTION_STYLES,
@@ -572,7 +573,8 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   const isSamePointer = e.pointerId === activePointerId;
   activePointerId = null;
   if (!isSamePointer || renderer.xr.isPresenting || e.button !== 0 || state.modelParts.length === 0) return;
-  if (Math.hypot(e.clientX - ptrDownX, e.clientY - ptrDownY) > 5) return;
+  // Ein Finger verrutscht beim Tippen weiter als eine Maus
+  if (Math.hypot(e.clientX - ptrDownX, e.clientY - ptrDownY) > (e.pointerType === 'touch' ? 12 : 5)) return;
 
   const rect = renderer.domElement.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0) return;
@@ -614,13 +616,18 @@ setPartsFromGeometries([{
   geometry: new THREE.BoxGeometry(30, 30, 30)
 }]);
 initPages();
+onLayoutChange(() => {
+  refreshPages();
+  handleResize();
+  initXRButton();
+});
+initLayout();
 syncThemeButtons();
 syncDesktopSkyButton();
 syncSlopeUI();
 updateCustomerHeader();
 updateUndoButton();
 loadLibraries();
-initXRButton();
 enableOfflineUse();
 
 window.__viewerStarted = true;

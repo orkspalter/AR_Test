@@ -52,6 +52,7 @@ import {
 import { setTileSizeMeters, rotateUVGrain, applyFinish, applyLibraryPreset } from './materials.js';
 import { pushUndoSnapshot, undoLastAction } from './project.js';
 import { selectNextVariant } from './variants.js';
+import { isTouchLayout } from './layout.js';
 
 const controllers = [];
 const grips = [];
@@ -151,25 +152,27 @@ function startModelGrab(i) {
 
 export async function initXRButton() {
   if (!('xr' in navigator)) {
-    dom.xrButton.textContent = 'WebXR nicht verfügbar (HTTPS prüfen)';
+    dom.xrButton.textContent = isTouchLayout() && window.isSecureContext
+      ? 'Kein AR auf diesem Gerät'
+      : 'WebXR nicht verfügbar (HTTPS prüfen)';
     return;
   }
   const arOk = await withTimeout(navigator.xr.isSessionSupported('immersive-ar'), 2500).catch(() => false);
   if (arOk) {
     state.xrMode = 'immersive-ar';
-    dom.xrButton.textContent = 'START AR (PASSTHROUGH)';
+    dom.xrButton.textContent = isTouchLayout() ? 'AR starten' : 'START AR (PASSTHROUGH)';
     dom.xrButton.disabled = false;
     return;
   }
   const vrOk = await withTimeout(navigator.xr.isSessionSupported('immersive-vr'), 2500).catch(() => false);
   if (vrOk) {
     state.xrMode = 'immersive-vr';
-    dom.xrButton.textContent = 'START VR (FÜR ROOM VIEW)';
+    dom.xrButton.textContent = isTouchLayout() ? 'VR starten' : 'START VR (FÜR ROOM VIEW)';
     dom.xrButton.disabled = false;
     return;
   }
   state.xrMode = 'immersive-vr';
-  dom.xrButton.textContent = 'START VR (DIREKTSTART)';
+  dom.xrButton.textContent = isTouchLayout() ? 'VR starten' : 'START VR (DIREKTSTART)';
   dom.xrButton.disabled = false;
 }
 
