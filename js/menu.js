@@ -1,17 +1,14 @@
 import * as THREE from 'three';
-import {
-  FINISH_PRESETS,
-  LIGHTING_PRESETS,
-  MAX_UNDO_STEPS,
-  drawRoundedRect,
-  finishKeys
-} from './config.js';
+import { FINISH_PRESETS, LIGHTING_PRESETS, MAX_UNDO_STEPS, drawRoundedRect, finishKeys } from './config.js';
 import { state, dom, getPrimaryPart } from './state.js';
+import { menuChanged } from './events.js';
 import { setSunAzimuth } from './scene.js';
 import { setSinkDepthMeters } from './ground.js';
-import { selectNextPart, setDimFrameVisible } from './models.js';
+import { setDimFrameVisible } from './dimensions.js';
+import { selectNextPart } from './selection.js';
 import { applyFinish, applyLibraryPreset, rotateUVGrain, setTileSizeMeters } from './materials.js';
-import { pushUndoSnapshot, undoLastAction } from './project.js';
+import { pushUndoSnapshot } from './undo.js';
+import { undoLastAction } from './undo-restore.js';
 import {
   MAX_VARIANTS,
   addVariant,
@@ -22,82 +19,43 @@ import {
   selectVariant
 } from './variants.js';
 import { performTriggerReset, setPositionLocked, togglePlacementMode } from './xr.js';
-import { toggleArLegend, updateArHud } from './hud.js';
+import { toggleArLegend } from './hud.js';
 import { getLibraryNotice, getModelTile, showLibraryModel } from './library.js';
 import { getControllerHelp } from './keys.js';
 import { drawInscriptionPage, drawKeyboardPage } from './menu-inscription.js';
-import { leaveInscriptionPage } from './inscription-editor.js';
+import {
+  GAP,
+  MENU_HEIGHT,
+  MENU_WIDTH,
+  PAGE_TOP,
+  addButton,
+  arMenuMesh,
+  clearButtons,
+  ctx,
+  currentPage,
+  currentTheme,
+  drawButtonRow,
+  drawStepper,
+  drawText,
+  getMenuTab,
+  openMenuPage,
+  panelColors,
+  rowY,
+  setTheme
+} from './menu-panel.js';
 
 // ==========================================================================
-// 1. Tafel, Farben & Logo
+// Inhalt des Brillenmenüs. Tafel, Knöpfe und Zeichen-Bausteine: menu-panel.js
 // ==========================================================================
-// Die Farben stehen in styles.css und gelten für PC- und Brillenmenü
-const COLOR_NAMES = [
-  'brand', 'accent', 'hover', 'background', 'header', 'surface', 'onBrand',
-  'border', 'text', 'muted', 'disabled', 'warning', 'progress'
-];
-const THEME_STORAGE_KEY = 'arMenuTheme'; // wird schon in index.html gelesen
-const root = document.documentElement;
-
-function readPanelColors() {
-  const style = getComputedStyle(root);
-  return Object.fromEntries(COLOR_NAMES.map(name => [name, style.getPropertyValue(`--${name}`).trim()]));
-}
-
-let currentTheme = root.dataset.theme === 'dark' ? 'dark' : 'light';
-export let panelColors = readPanelColors();
-
-export function syncThemeButtons() {
-  document.querySelectorAll('.themeBtn').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.themeKey === currentTheme);
-  });
-}
-
-export function setTheme(key) {
-  currentTheme = key;
-  root.dataset.theme = key;
-  panelColors = readPanelColors();
-  try {
-    localStorage.setItem(THEME_STORAGE_KEY, key);
-  } catch { /* Speicher gesperrt: Wahl gilt nur bis zum Neuladen */ }
-  syncThemeButtons();
-  updateArHud();
-}
-
-const MENU_WIDTH = 1200;
-const MENU_HEIGHT = 900;
-const METERS_PER_PIXEL = 0.001;
 const REDRAW_INTERVAL_MS = 60;
 const TILE_STEP_M = 0.01;
 const SINK_STEP_M = 0.005;
 const SINK_MAX_M = 0.6;
 const SUN_STEP_DEG = 5;
 
-const menuCanvas = document.createElement('canvas');
-menuCanvas.width = MENU_WIDTH;
-menuCanvas.height = MENU_HEIGHT;
-const ctx = menuCanvas.getContext('2d');
-
-// toneMapped: false hält Weiß und das Logo-Blau unabhängig von der Außenlicht-Belichtung farbtreu
-export function createPanelMaterial(canvas) {
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 8;
-  return new THREE.MeshBasicMaterial({
-    map, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide
-  });
-}
-
-export const arMenuMesh = new THREE.Mesh(
-  new THREE.PlaneGeometry(MENU_WIDTH * METERS_PER_PIXEL, MENU_HEIGHT * METERS_PER_PIXEL),
-  createPanelMaterial(menuCanvas)
-);
-arMenuMesh.position.set(0, 0.12, 0);
-arMenuMesh.renderOrder = 1000;
-
 function loadImage(src) {
   const img = new Image();
-  img.addEventListener('load', invalidateArMenu);
+  img.addEventListener('load', menuChanged);
   img.src = src;
   return img;
 }
@@ -109,21 +67,16 @@ const LOGOS = {
 };
 
 // ==========================================================================
-// 2. Zustand
+// 1. Neuzeichnen
 // ==========================================================================
-let currentPage = 'stone';
-let buttons = [];
-let hoveredIds = [];
 let needsRedraw = true;
 let lastDrawTime = 0;
 
-export function invalidateArMenu() {
-  needsRedraw = true;
-}
+menuChanged.listen(() => { needsRedraw = true; });
 
 // Pro XR-Frame aufgerufen; begrenzt die Textur-Uploads, z. B. während der Stick die Kachelgröße ändert
 export function refreshArMenu() {
-  if (!needsRedraw || !getPrimaryPart()) return;
+  if (!needsRedraw || !arMenuMesh.visible || !getPrimaryPart()) return;
   const now = performance.now();
   if (now - lastDrawTime < REDRAW_INTERVAL_MS) return;
   lastDrawTime = now;
@@ -131,131 +84,21 @@ export function refreshArMenu() {
   drawMenu();
 }
 
-// uv = Trefferpunkt des Lasers auf der Tafel
-export function findMenuButton(uv) {
-  const x = uv.x * MENU_WIDTH;
-  const y = (1 - uv.y) * MENU_HEIGHT;
-  return buttons.find(b => b.enabled && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) ?? null;
-}
-
-export function setMenuHover(ids) {
-  if (ids.length === hoveredIds.length && ids.every(id => hoveredIds.includes(id))) return;
-  hoveredIds = ids;
-  invalidateArMenu();
-}
-
-// isRepeat: Wiederholung bei gehaltenem Trigger (nur Plus-/Minus-Knöpfe)
-export function pressMenuButton(id, isRepeat = false) {
-  const button = buttons.find(b => b.id === id && b.enabled);
-  if (!button || (isRepeat && !button.repeat)) return;
-  button.onPress(isRepeat);
-  invalidateArMenu();
-}
-
 // ==========================================================================
-// 3. Zeichen-Bausteine
+// 2. Seiten
 // ==========================================================================
-export function drawText(text, x, y, { font = '26px sans-serif', color = panelColors.text, align = 'left', maxWidth } = {}) {
-  ctx.font = font;
-  ctx.fillStyle = color;
-  ctx.textAlign = align;
-  ctx.textBaseline = 'middle';
-  let shown = text;
-  while (maxWidth && shown.length > 1 && ctx.measureText(shown).width > maxWidth) {
-    shown = `${shown.replace(/…$/, '').slice(0, -1)}…`;
-  }
-  ctx.fillText(shown, x, y);
-}
-
-export function addButton(id, label, x, y, w, h, onPress, { active = false, enabled = true, repeat = false, big = false, fontSize = big ? 44 : 25 } = {}) {
-  const hovered = enabled && hoveredIds.includes(id);
-  ctx.fillStyle = active ? panelColors.brand : (hovered ? panelColors.hover : panelColors.surface);
-  ctx.strokeStyle = hovered || active ? panelColors.accent : panelColors.border;
-  ctx.lineWidth = hovered ? 5 : 2;
-  drawRoundedRect(ctx, x, y, w, h, 14);
-  ctx.fill();
-  ctx.stroke();
-  if (hovered && active) {
-    ctx.strokeStyle = panelColors.onBrand;
-    ctx.lineWidth = 3;
-    drawRoundedRect(ctx, x + 6, y + 6, w - 12, h - 12, 10);
-    ctx.stroke();
-  }
-  drawText(label, x + w / 2, y + h / 2 + 1, {
-    font: `bold ${fontSize}px sans-serif`,
-    color: active ? panelColors.onBrand : (enabled ? panelColors.accent : panelColors.disabled),
-    align: 'center',
-    maxWidth: w - 20
-  });
-  buttons.push({ id, x, y, w, h, enabled, repeat, onPress });
-}
-
-export const ROW_X = 300;
-export const ROW_W = 860;
-export const ROW_H = 84;
-export const GAP = 14;
-const PAGE_TOP = 250;
-const ROW_PITCH = 124;
-
-export function rowY(index) {
-  return PAGE_TOP + index * ROW_PITCH;
-}
-
-export function drawRowLabel(index, label) {
-  drawText(label, 40, rowY(index) + ROW_H / 2, { font: 'bold 27px sans-serif' });
-}
-
-// Nebeneinander liegende Knöpfe gleicher Breite: [id, Text, Aktion, Optionen]
-export function drawButtonRow(index, label, items) {
-  drawRowLabel(index, label);
-  const w = (ROW_W - GAP * (items.length - 1)) / items.length;
-  items.forEach(([id, text, onPress, options], i) => {
-    addButton(id, text, ROW_X + i * (w + GAP), rowY(index), w, ROW_H, onPress, options);
-  });
-}
-
-export function drawStepper(index, label, value, id, onStep, { symbols = ['−', '+'], enabled = true, repeat = true, extra = null } = {}) {
-  drawRowLabel(index, label);
-  const y = rowY(index);
-  const side = 110;
-  const width = extra ? ROW_W - 200 - GAP : ROW_W;
-  addButton(`${id}-minus`, symbols[0], ROW_X, y, side, ROW_H, isRepeat => onStep(-1, isRepeat), { enabled, repeat, big: true });
-  addButton(`${id}-plus`, symbols[1], ROW_X + width - side, y, side, ROW_H, isRepeat => onStep(1, isRepeat), { enabled, repeat, big: true });
-  drawText(value, ROW_X + width / 2, y + ROW_H / 2, {
-    font: 'bold 29px sans-serif',
-    color: enabled ? panelColors.text : panelColors.muted,
-    align: 'center',
-    maxWidth: width - 2 * side - 30
-  });
-  if (extra) addButton(`${id}-extra`, extra.label, ROW_X + width + GAP, y, 200, ROW_H, extra.onPress, { enabled: extra.enabled });
-}
-
-// ==========================================================================
-// 4. Seiten
-// ==========================================================================
-// parent: Unterseite ohne eigenen Reiter
+// Ohne Titel: Unterseite ohne eigenen Reiter
 const PAGES = {
   models: { title: 'Modelle', draw: drawModelsPage },
   stone: { title: 'Material', draw: drawStonePage },
-  stones: { parent: 'stone', draw: drawStonesPage },
+  stones: { draw: drawStonesPage },
   variants: { title: 'Varianten', draw: drawVariantsPage },
   placement: { title: 'Positionierung', draw: drawPlacementPage },
   light: { title: 'Licht', draw: drawLightPage },
   inscription: { title: 'Inschrift', draw: drawInscriptionPage },
-  keyboard: { parent: 'inscription', draw: drawKeyboardPage },
+  keyboard: { draw: drawKeyboardPage },
   keys: { title: 'Tasten', draw: drawKeysPage }
 };
-
-const getTab = page => PAGES[page].parent ?? page;
-
-export const isMenuInscriptionPage = () => getTab(currentPage) === 'inscription';
-
-export function openMenuPage(key) {
-  const wasInscription = isMenuInscriptionPage();
-  currentPage = key;
-  if (wasInscription && !isMenuInscriptionPage()) leaveInscriptionPage();
-  invalidateArMenu();
-}
 
 // Kacheln mit Vorschaubild, bei vielen Einträgen auf mehrere Blätter verteilt
 const TILE_COLUMNS = 3;
@@ -327,13 +170,13 @@ function drawStonesPage() {
   const { libraryIndex } = getPrimaryPart();
   drawTiles('stones', state.stoneLibrary,
     item => ({ label: item.name, active: item === state.stoneLibrary[libraryIndex] }),
-    (item, idx) => applyLibraryPreset(idx).finally(invalidateArMenu),
+    (item, idx) => applyLibraryPreset(idx).finally(menuChanged),
     'Noch keine Materialien hinterlegt.');
 }
 
 function openStonesPage() {
   sheets.stones = Math.floor(Math.max(0, getPrimaryPart().libraryIndex) / TILES_PER_SHEET);
-  currentPage = 'stones';
+  openMenuPage('stones');
 }
 
 function drawStonePage() {
@@ -460,10 +303,10 @@ function drawKeysPage() {
 }
 
 // ==========================================================================
-// 5. Gesamte Tafel zeichnen
+// 3. Gesamte Tafel zeichnen
 // ==========================================================================
 function drawMenu() {
-  buttons = [];
+  clearButtons();
   ctx.clearRect(0, 0, MENU_WIDTH, MENU_HEIGHT);
 
   ctx.save();
@@ -488,8 +331,8 @@ function drawMenu() {
   addButton('undo', `Rückgängig (${undoCount}/${MAX_UNDO_STEPS})`, 620, 30, 290, 78, undoLastAction, { enabled: undoCount > 0 });
   addButton('hide', 'Nur Modell', 924, 30, 236, 78, toggleArLegend);
 
-  const tabs = Object.entries(PAGES).filter(([, page]) => !page.parent);
-  const currentTab = getTab(currentPage);
+  const tabs = Object.entries(PAGES).filter(([, page]) => page.title);
+  const currentTab = getMenuTab();
   // Breite nach Textlänge, der übrige Platz wird gleichmäßig verteilt
   ctx.font = 'bold 23px sans-serif';
   const textWidths = tabs.map(([, page]) => ctx.measureText(page.title).width);

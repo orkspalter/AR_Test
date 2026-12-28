@@ -21,7 +21,7 @@ import {
   openMenuPage,
   panelColors,
   rowY
-} from './menu.js';
+} from './menu-panel.js';
 
 // ==========================================================================
 // Brillenmenü, Seite „Inschrift“

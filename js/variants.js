@@ -1,10 +1,10 @@
 import { state, dom, getPrimaryPart } from './state.js';
 import { FINISH_PRESETS } from './config.js';
+import { menuChanged, partsChanged } from './events.js';
 import { groundClipPlane, isClippingActiveNow } from './ground.js';
 import { TEXTURE_SLOTS, pruneTextureCache, shareTexture, updateMetricUVsForPart } from './materials.js';
-import { invalidateArMenu } from './menu.js';
-import { refreshPartEmissive, syncUIWithSelectedPart } from './models.js';
-import { pushUndoSnapshot } from './project.js';
+import { refreshPartEmissive } from './highlight.js';
+import { pushUndoSnapshot } from './undo.js';
 
 // ==========================================================================
 // Varianten: bis zu drei Materialausführungen desselben Modells
@@ -83,7 +83,7 @@ function syncVariants() {
   deleteConfirmUntil = 0;
   state.currentLibIndex = getPrimaryPart()?.libraryIndex ?? -1;
   refreshPartEmissive();
-  syncUIWithSelectedPart();
+  partsChanged();
 }
 
 export function activateVariant(variant) {
@@ -173,7 +173,7 @@ export function resetVariants() {
 }
 
 export function renderVariantButtons() {
-  invalidateArMenu();
+  menuChanged();
   const focusedId = dom.variantButtons.contains(document.activeElement) ? document.activeElement.id : '';
 
   const makeRow = (label, id, text, onClick, { active = false, expertOnly = false } = {}) => {

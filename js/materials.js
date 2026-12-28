@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { CM_TO_METERS, FINISH_PRESETS, RELIEF_TILE_METERS } from './config.js';
 import { state, dom, getPrimaryPart, getTargetParts } from './state.js';
+import { partsChanged } from './events.js';
 import { MAX_DATA_TEX, MAX_GPU_TEX, MAX_ANISO, requestRender } from './scene.js';
 import { isClippingActiveNow, groundClipPlane } from './ground.js';
-import { syncUIWithSelectedPart } from './models.js';
-import { pushUndoSnapshot } from './project.js';
+import { pushUndoSnapshot } from './undo.js';
 
 const BASE_STONE_COLOR = 0x9e9b95;
 const TEXTURED_STONE_COLOR = 0xe5e5e5;
@@ -225,7 +225,7 @@ export function setTileSizeMeters(newMeters) {
     part.tileSizeMeters = clamped;
     updateMetricUVsForPart(part);
   });
-  syncUIWithSelectedPart();
+  partsChanged();
 }
 
 // Neueste Anforderung je Material: Bei schnellem Umschalten zählt nur die letzte
@@ -279,7 +279,7 @@ export async function applyFinish(key) {
   pushUndoSnapshot(`Bearbeitung: ${FINISH_PRESETS[key] ? FINISH_PRESETS[key].label : key}`);
   dom.errBox.textContent = '';
   const shown = applyFinishToParts(key, getTargetParts());
-  syncUIWithSelectedPart();
+  partsChanged();
   try {
     await shown;
   } catch (err) {
@@ -293,7 +293,7 @@ export function rotateUVGrain(deltaDeg = 45) {
     part.uvRotationDeg = (part.uvRotationDeg + deltaDeg) % 360;
     updateMetricUVsForPart(part);
   });
-  syncUIWithSelectedPart();
+  partsChanged();
 }
 
 export function updateTextureWrapping(mode) {
@@ -301,7 +301,7 @@ export function updateTextureWrapping(mode) {
   getTargetParts().forEach(part => {
     setPartWrapMode(part, mode);
   });
-  syncUIWithSelectedPart();
+  partsChanged();
 }
 
 export async function applyManualColorFile(file) {
@@ -323,7 +323,7 @@ export async function applyManualColorFile(file) {
       setColorTexture(part, tex, file);
       await applyFinishToParts(part.finishKey, [part]);
     }
-    if (myToken === state.materialLoadToken) syncUIWithSelectedPart();
+    if (myToken === state.materialLoadToken) partsChanged();
   } catch (err) {
     if (myToken === state.materialLoadToken) dom.errBox.textContent = err.message;
   }
@@ -345,7 +345,7 @@ export async function applyManualFinishFile(slot, file) {
       part.finishMaps = { ...part.finishMaps, [finishKey]: { ...part.finishMaps[finishKey], [slot]: file } };
     });
     await Promise.all(targets.map(showFinish));
-    if (myToken === state.materialLoadToken) syncUIWithSelectedPart();
+    if (myToken === state.materialLoadToken) partsChanged();
   } catch (err) {
     if (myToken === state.materialLoadToken) dom.errBox.textContent = err.message;
   }
@@ -363,7 +363,7 @@ export async function clearFinishMaps() {
   });
   await Promise.all(targets.map(showFinish));
   pruneTextureCache();
-  syncUIWithSelectedPart();
+  partsChanged();
 }
 
 // Farbe und eigene Maps eines Bibliothekseintrags
@@ -434,7 +434,7 @@ export async function applyLibraryPreset(index) {
   try {
     await applyLibraryPresetToParts(state.currentLibIndex, getTargetParts(), myToken);
     if (myToken !== state.materialLoadToken) return;
-    syncUIWithSelectedPart();
+    partsChanged();
     // Auch die Maps der übrigen Bearbeitungen in den Offline-Speicher holen
     getStoneFiles(state.stoneLibrary[state.currentLibIndex]).forEach(path => { fetch(path).catch(() => {}); });
   } catch (err) {

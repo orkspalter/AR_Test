@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { CM_TO_METERS } from './config.js';
 import { state, dom } from './state.js';
+import { inscriptionsChanged, modelReset, partsChanged } from './events.js';
 import {
   scene,
   camera,
@@ -30,14 +31,9 @@ import {
   cancelSlopeCalibration
 } from './ground.js';
 import { updateArPanel } from './hud.js';
-import {
-  syncUIWithSelectedPart,
-  flashSelectedParts,
-  setDimFrameVisible,
-  setPartsFromGeometries,
-  loadModelFile,
-  setOnModelResetCallback
-} from './models.js';
+import { setPartsFromGeometries, loadModelFile } from './models.js';
+import { setDimFrameVisible } from './dimensions.js';
+import { flashSelectedParts } from './highlight.js';
 import {
   setTileSizeMeters,
   applyFinish,
@@ -49,17 +45,15 @@ import {
   getPartSources
 } from './materials.js';
 import {
-  hideProjectNotice,
   updateCustomerHeader,
   setCustomerMode,
-  updateUndoButton,
-  pushUndoSnapshot,
-  undoLastAction,
   askToSaveProject,
   initSaveDialog,
-  loadProjectFromFile,
-  setOnInscriptionUISyncCallback
+  loadProjectFromFile
 } from './project.js';
+import { hideProjectNotice } from './notice.js';
+import { pushUndoSnapshot, updateUndoButton } from './undo.js';
+import { undoLastAction } from './undo-restore.js';
 import {
   setVrKeyColorHex,
   setPositionLocked,
@@ -72,7 +66,8 @@ import {
   updateTriggerHoldProgress,
   handleXRGamepads
 } from './xr.js';
-import { setTheme, syncThemeButtons } from './menu.js';
+import { refreshArMenu } from './menu.js';
+import { setTheme, syncThemeButtons } from './menu-panel.js';
 import { clearLibraryOffline, loadLibraries, refreshOfflineStatus, saveLibraryOffline } from './library.js';
 import { exportModel, exportStone } from './library-export.js';
 import { initPages, refreshPages } from './pages.js';
@@ -83,8 +78,7 @@ import {
   handleInscriptionClick,
   initInscriptionEditor,
   setInscriptionPlaceMode,
-  stopInscriptionEditing,
-  syncInscriptionUI
+  stopInscriptionEditing
 } from './inscription-editor.js';
 import {
   initPhoto,
@@ -258,7 +252,7 @@ dom.newProjectBtn.addEventListener('click', askForNewProject);
 initNewProjectDialog();
 bindFileInput(dom.loadProjectInput, (file) => {
   if (hasProjectWork() && !window.confirm('Das geladene Projekt ersetzt alles, was gerade geöffnet ist. Fortfahren?')) return;
-  loadProjectFromFile(file).finally(syncInscriptionUI);
+  loadProjectFromFile(file).finally(inscriptionsChanged);
 });
 dom.closeNoticeBtn.addEventListener('click', hideProjectNotice);
 dom.undoBtn.addEventListener('click', () => {
@@ -435,7 +429,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
     if (idx >= 0) {
       if (handleInscriptionClick(desktopRaycaster, validHit, idx)) return;
       state.selectedPartIndex = idx;
-      syncUIWithSelectedPart();
+      partsChanged();
       flashSelectedParts();
     }
   }
@@ -447,13 +441,9 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 initGround();
 setupXRControllers();
 applyLightingPreset('overcast');
-setOnModelResetCallback(() => {
-  syncInscriptionUI();
-  placeNewModelInPhoto();
-});
-setOnInscriptionUISyncCallback(syncInscriptionUI);
 initInscription();
 initInscriptionEditor();
+modelReset.listen(placeNewModelInPhoto);
 const fontsReady = loadStoredFonts();
 setPartsFromGeometries([{
   name: 'Gesamtmodell',
@@ -497,6 +487,7 @@ renderer.setAnimationLoop(() => {
 
   if (renderer.xr.isPresenting) {
     updateArPanel(getHeadPose());
+    refreshArMenu();
   }
 
   handleXRGamepads(dt);

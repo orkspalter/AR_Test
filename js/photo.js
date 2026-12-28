@@ -14,10 +14,11 @@ import {
   updateSunLightPosition
 } from './scene.js';
 import { renderWithoutGuides, resetSlope, updateModelGroundPosition } from './ground.js';
-import { computeModelBox } from './models.js';
+import { computeModelBox } from './dimensions.js';
 import { getCurrentPage, onPageChange } from './pages.js';
 import { orderCorners, solvePhotoCamera } from './photo-camera.js';
-import { pushUndoSnapshot, showProjectNotice } from './project.js';
+import { showProjectNotice } from './notice.js';
+import { pushUndoSnapshot } from './undo.js';
 
 // ==========================================================================
 // Fotomontage: der Stein maßstäblich in einem Foto der Grabstelle, ohne Brille

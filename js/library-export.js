@@ -6,7 +6,7 @@ import { camera, modelGroup, pivotGroup, renderer, scene } from './scene.js';
 import { renderWithoutGuides } from './ground.js';
 import { rawLibrary } from './library.js';
 import { createSafeCanvasFromImage, loadTextureFromSource } from './materials.js';
-import { showProjectNotice } from './project.js';
+import { showProjectNotice } from './notice.js';
 
 // ==========================================================================
 // Aktuellen Stein oder aktuelles Modell als ZIP für die Bibliothek ausgeben

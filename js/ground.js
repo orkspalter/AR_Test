@@ -1,10 +1,9 @@
 import * as THREE from 'three';
 import { WORLD_Z_AXIS, clamp01 } from './config.js';
 import { state, dom } from './state.js';
+import { clippingChanged, hudChanged } from './events.js';
 import { scene, shadowPlane, dimFrameGroup, modelGroup, getModelWorldPosition, isModelOnlyView } from './scene.js';
-import { updateArHud } from './hud.js';
-import { pushUndoSnapshot } from './project.js';
-import { syncInscriptionClipping } from './inscription.js';
+import { pushUndoSnapshot } from './undo.js';
 
 export const groundClipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
@@ -74,7 +73,7 @@ export function applyClippingStateToMaterials(forceUpdate = false) {
       p.material.needsUpdate = true;
     });
   }
-  syncInscriptionClipping();
+  clippingChanged();
 }
 
 export function updateModelGroundPosition() {
@@ -177,7 +176,7 @@ export function syncSlopeUI() {
 
   applyClippingStateToMaterials();
   updateSlopeVisuals();
-  if (state.modelParts.length > 0) updateArHud();
+  if (state.modelParts.length > 0) hudChanged();
 }
 
 // Bricht eine laufende Messung ab; ein zuvor übernommenes Gefälle behält seine Messpunkte
@@ -209,7 +208,7 @@ export function recordSlopePoint(worldPos) {
     const last = state.slopePoints[state.slopePoints.length - 1];
     if (last.distanceTo(worldPos) < 0.08) {
       dom.statusLine.textContent = 'Punkt zu nah am vorherigen – bitte weiter versetzt auf dem Boden antippen.';
-      updateArHud();
+      hudChanged();
       return;
     }
   }

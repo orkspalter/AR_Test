@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { LIGHTING_PRESETS, clamp01, smoothstep } from './config.js';
 import { state, dom } from './state.js';
-import { updateArHud } from './hud.js';
+import { hudChanged } from './events.js';
 import { isBottomSheet, isTouchLayout } from './layout.js';
 
 const DESKTOP_FOV = 70;
@@ -308,7 +308,7 @@ export function applyLightingPreset(key) {
   updateEnvironmentRotation();
   updateSunLightPosition();
   applyDesktopBackground();
-  if (state.modelParts.length > 0) updateArHud();
+  if (state.modelParts.length > 0) hudChanged();
 }
 
 // Selbst zusammengesetzt statt mit loadAsync: Dort löst eine defekte Datei einen Fehler aus, der sich nicht abfangen lässt
@@ -349,7 +349,7 @@ export async function loadCustomHdri(file, beforeApply) {
     dom.hdrStatus.textContent = `Aktiv: ${file.name}`;
     updateEnvironmentRotation();
     applyDesktopBackground();
-    updateArHud();
+    hudChanged();
   } catch (err) {
     if (token !== lightingToken) return;
     dom.hdrStatus.textContent = state.customHdrFileName ? `Aktiv: ${state.customHdrFileName}` : '';

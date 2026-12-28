@@ -19,6 +19,21 @@ test('sw.js: Offline-Liste nennt genau die Dateien der Seite', () => {
   expect([...listed].sort()).toEqual(expected.sort());
 });
 
+test('js: Module hängen nicht im Kreis voneinander ab', () => {
+  const imports = new Map(listFiles('js').map(name => [
+    name, [...read(name).matchAll(/^(?:import|export|\}) ?[^;]*?from '\.\/([^']+)'/gm)].map(match => `js/${match[1]}`)
+  ]));
+  expect(imports.get('js/main.js').length, 'Importe werden erkannt').toBeGreaterThan(20);
+  const done = new Set();
+  const visit = (name, path) => {
+    if (path.includes(name)) throw new Error(`Kreis: ${[...path.slice(path.indexOf(name)), name].join(' → ')}`);
+    if (done.has(name)) return;
+    imports.get(name).forEach(next => visit(next, [...path, name]));
+    done.add(name);
+  };
+  [...imports.keys()].forEach(name => visit(name, []));
+});
+
 for (const [file, key, needed] of [['steine.json', 'steine', ['color']], ['modelle.json', 'modelle', ['file']]]) {
   test(`${file}: Einträge vollständig, Kennungen eindeutig, Dateien vorhanden`, () => {
     const items = JSON.parse(read(file))[key];

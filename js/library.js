@@ -1,13 +1,13 @@
 import { state, dom, getPrimaryPart } from './state.js';
 import { FINISH_PRESETS, readFinishKey } from './config.js';
-import { invalidateArMenu } from './menu.js';
+import { menuChanged, modelLoaded, partsChanged } from './events.js';
 import {
   applyFinishToParts,
   applyLibraryPreset,
   applyLibraryPresetToParts,
   getStoneFiles
 } from './materials.js';
-import { loadModelFile, syncUIWithSelectedPart } from './models.js';
+import { loadModelFile } from './models.js';
 
 // ==========================================================================
 // Stein- und Modellbibliothek (steine.json, modelle.json – Anleitung: BIBLIOTHEK.md)
@@ -94,7 +94,7 @@ export async function loadLibraries() {
     loadLibrary('modelle', dom.modelLibrary, 'Noch keine Modelle hinterlegt', normalizeModel,
       item => createTile(item, 'modelBtn', () => showLibraryModel(item)))
   ]);
-  syncUIWithSelectedPart();
+  partsChanged();
   syncModelLibrary();
   await refreshOfflineStatus();
 }
@@ -147,7 +147,7 @@ export function getModelTile(item) {
 // Hinweis oder Fehler für das Brillenmenü, dort ist die Statuszeile des PC-Menüs nicht zu sehen
 export const getLibraryNotice = () => (confirmModel ? CONFIRM_TEXT : dom.errBox.textContent);
 
-export function syncModelLibrary() {
+function syncModelLibrary() {
   state.modelLibrary.forEach(item => {
     const btn = tiles.get(item);
     if (!btn) return;
@@ -155,8 +155,10 @@ export function syncModelLibrary() {
     btn.querySelector('span').textContent = label;
     btn.classList.toggle('active', active);
   });
-  invalidateArMenu();
+  menuChanged();
 }
+
+modelLoaded.listen(syncModelLibrary);
 
 function setConfirmModel(item) {
   clearTimeout(confirmTimer);
@@ -174,7 +176,7 @@ async function keepStone(previous) {
   await applyFinishToParts(previous.finishKey, state.modelParts);
   if (token !== state.materialLoadToken) return;
   state.currentLibIndex = previous.libraryIndex;
-  syncUIWithSelectedPart();
+  partsChanged();
 }
 
 export async function showLibraryModel(item) {

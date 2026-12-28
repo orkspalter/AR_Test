@@ -1,6 +1,6 @@
 // Läuft als erstes Skript, vor den Modulen und vor dem ersten Zeichnen (eigene Datei wegen der Content-Security-Policy)
 
-// Vor dem ersten Zeichnen, damit der Dunkelmodus nicht hell aufblitzt (Umschalten: setTheme in js/menu.js)
+// Vor dem ersten Zeichnen, damit der Dunkelmodus nicht hell aufblitzt (Umschalten: setTheme in js/menu-panel.js)
 try {
   if (localStorage.getItem('arMenuTheme') === 'dark') document.documentElement.dataset.theme = 'dark';
 } catch { /* Speicher gesperrt: heller Modus */ }

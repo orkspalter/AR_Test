@@ -9,6 +9,7 @@ import {
   withTimeout
 } from './config.js';
 import { state, dom, getPrimaryPart } from './state.js';
+import { hudChanged, partsChanged } from './events.js';
 import {
   scene,
   renderer,
@@ -30,7 +31,6 @@ import {
   recordSlopePoint
 } from './ground.js';
 import {
-  updateArHud,
   toggleArLegend,
   repositionArPanel,
   beginArPanel,
@@ -41,18 +41,15 @@ import {
   moveArPanel,
   rememberPanelPlacement
 } from './hud.js';
-import { arMenuMesh, findMenuButton, pressMenuButton, setMenuHover } from './menu.js';
-import {
-  refreshPartEmissive,
-  flashSelectedParts,
-  syncUIWithSelectedPart,
-  selectNextPart,
-  setDimFrameVisible,
-  setPlumbLock
-} from './models.js';
+import { arMenuMesh, findMenuButton, pressMenuButton, setMenuHover } from './menu-panel.js';
+import { setPlumbLock } from './models.js';
+import { setDimFrameVisible } from './dimensions.js';
+import { refreshPartEmissive, flashSelectedParts } from './highlight.js';
+import { selectNextPart } from './selection.js';
 import { isTouchLayout } from './layout.js';
 import { setTileSizeMeters, rotateUVGrain, applyFinish, applyLibraryPreset } from './materials.js';
-import { pushUndoSnapshot, undoLastAction } from './project.js';
+import { pushUndoSnapshot } from './undo.js';
+import { undoLastAction } from './undo-restore.js';
 import { selectNextVariant } from './variants.js';
 import { handleInscriptionClick } from './inscription-editor.js';
 
@@ -113,7 +110,7 @@ export function setPositionLocked(locked) {
   if (state.positionLocked && state.grabbedBy !== null) {
     releaseModelGrab();
   }
-  if (state.modelParts.length > 0) updateArHud();
+  if (state.modelParts.length > 0) hudChanged();
   dom.statusLine.textContent = state.positionLocked
     ? 'Position gesperrt – Material & Bearbeitung bleiben änderbar.'
     : 'Position wieder freigegeben.';
@@ -124,7 +121,7 @@ export function setPositionLocked(locked) {
 export function togglePlacementMode() {
   if (state.positionLocked) {
     dom.statusLine.textContent = 'Position ist GESPERRT – Moduswechsel blockiert.';
-    updateArHud();
+    hudChanged();
     return;
   }
   const grabbedBy = state.grabbedBy;
@@ -255,7 +252,7 @@ function isTriggerHoldLabel() {
 export function performTriggerReset() {
   if (state.positionLocked) {
     dom.statusLine.textContent = 'Position ist GESPERRT – Reset blockiert.';
-    updateArHud();
+    hudChanged();
     return;
   }
   if (state.grabbedBy !== null) {
@@ -280,7 +277,7 @@ export function performTriggerReset() {
   updateSunLightPosition();
   repositionArPanel(head);
   dom.statusLine.textContent = 'Modell 1,2 m vor dir auf dem Boden abgesetzt.';
-  updateArHud();
+  hudChanged();
 }
 
 function aimRayFromController(i) {
@@ -432,7 +429,7 @@ export function setupXRControllers() {
       if (tryStartPanelGrab(i, 'squeeze')) return;
       if (state.positionLocked) {
         dom.statusLine.textContent = 'Position ist GESPERRT – Greifen blockiert.';
-        updateArHud();
+        hudChanged();
         return;
       }
       pushUndoSnapshot('Modell verschoben / gedreht');
@@ -478,7 +475,7 @@ export function setupXRControllers() {
         state.hudHoldProgress = 0;
         state.hudHoldLabel = '';
         state.lastRenderedHudHoldStep = -1;
-        updateArHud();
+        hudChanged();
       }
 
       if (wasHandled) return;
@@ -500,7 +497,7 @@ export function setupXRControllers() {
         const hit = findModelHit();
         if (hit && handleInscriptionClick(xrRaycaster, hit, getPartIndex(hit))) return;
         state.selectedPartIndex = state.hoveredPartIndex;
-        syncUIWithSelectedPart();
+        partsChanged();
         flashSelectedParts();
       }
     });
@@ -575,7 +572,7 @@ export function updateLaserAndHover() {
   if (nextHover !== state.hoveredPartIndex) {
     state.hoveredPartIndex = nextHover;
     refreshPartEmissive();
-    if (presenting) updateArHud();
+    if (presenting) hudChanged();
   }
 }
 
@@ -603,7 +600,7 @@ export function updateTriggerHoldProgress() {
         const step = Math.floor(state.hudHoldProgress * 20);
         if (step !== state.lastRenderedHudHoldStep) {
           state.lastRenderedHudHoldStep = step;
-          updateArHud();
+          hudChanged();
         }
       }
     }
@@ -613,7 +610,7 @@ export function updateTriggerHoldProgress() {
     state.hudHoldProgress = 0;
     state.hudHoldLabel = '';
     state.lastRenderedHudHoldStep = -1;
-    updateArHud();
+    hudChanged();
   }
 }
 
@@ -623,7 +620,7 @@ function setHoldDisplay(progress, label) {
   const step = label ? Math.floor(progress * 20) : -1;
   if (step !== state.lastRenderedHudHoldStep) {
     state.lastRenderedHudHoldStep = step;
-    updateArHud();
+    hudChanged();
   }
 }
 

@@ -1,14 +1,15 @@
 import * as THREE from 'three';
-import { LIGHTING_PRESETS, FINISH_PRESETS, MAX_UNDO_STEPS, readFinishKey, round4, slugify } from './config.js';
+import { LIGHTING_PRESETS, FINISH_PRESETS, readFinishKey, round4, slugify } from './config.js';
 import { state, dom } from './state.js';
+import { inscriptionsChanged, partsChanged } from './events.js';
 import { refreshPages } from './pages.js';
 import { createZip, downloadBlob, isZipFile, readZip } from './archive.js';
+import { hideProjectNotice, showProjectNotice } from './notice.js';
+import { clearUndoHistory } from './undo.js';
 import {
   modelGroup,
   applyLightingPreset,
   loadCustomHdri,
-  getLighting,
-  restoreLighting,
   applyDesktopBackground,
   updateSunLightPosition,
   getModelWorldTransform,
@@ -21,15 +22,8 @@ import {
   resetSlope,
   syncSlopeUI
 } from './ground.js';
-import {
-  getOrientedDimensionsCm,
-  refreshDimensionReadout,
-  syncUIWithSelectedPart,
-  updateFloorAlignment,
-  setPlumbLock,
-  setDimFrameVisible,
-  loadModelFile
-} from './models.js';
+import { getOrientedDimensionsCm, refreshDimensionReadout, setDimFrameVisible } from './dimensions.js';
+import { updateFloorAlignment, setPlumbLock, loadModelFile } from './models.js';
 import {
   DATA_SLOTS,
   getPartSources,
@@ -43,40 +37,11 @@ import {
   findLibraryIndexForSavedPart,
   applyLibraryPresetToParts
 } from './materials.js';
-import { restorePhoto, restorePhotoState, serializePhoto } from './photo.js';
-import {
-  MAX_VARIANTS,
-  activateVariant,
-  createVariant,
-  getVariantParts,
-  releaseVariants,
-  resetVariants,
-  restoreVariants
-} from './variants.js';
+import { restorePhoto, serializePhoto } from './photo.js';
+import { MAX_VARIANTS, activateVariant, createVariant, getVariantParts, resetVariants } from './variants.js';
 import { setVrKeyColorHex, setPositionLocked } from './xr.js';
 import { loadProjectFonts, serializeUsedFonts } from './fonts.js';
-import {
-  snapshotInscriptions,
-  restoreInscriptions,
-  serializeInscriptionsForProject,
-  deserializeInscriptionsFromProject
-} from './inscription.js';
-
-let onInscriptionUISyncCallback = null;
-
-export function setOnInscriptionUISyncCallback(fn) {
-  onInscriptionUISyncCallback = typeof fn === 'function' ? fn : null;
-}
-
-export function showProjectNotice(message) {
-  dom.projectNoticeText.textContent = message;
-  dom.projectNotice.classList.add('visible');
-}
-
-export function hideProjectNotice() {
-  dom.projectNotice.classList.remove('visible');
-  dom.projectNoticeText.textContent = '';
-}
+import { serializeInscriptionsForProject, deserializeInscriptionsFromProject } from './inscription.js';
 
 export function updateCustomerHeader() {
   const name = dom.projectNameInput.value.trim();
@@ -91,160 +56,12 @@ export function setCustomerMode(enabled) {
   // BUG-07: Platzierungsmodus beim Wechsel in den Kundenmodus (auch über Projektdatei) beenden
   if (state.customerMode && state.inscriptionPlaceMode) {
     state.inscriptionPlaceMode = false;
-    onInscriptionUISyncCallback?.();
+    inscriptionsChanged();
   }
   dom.ui.classList.toggle('customer-mode', state.customerMode);
   refreshPages();
   updateCustomerHeader();
   refreshDimensionReadout();
-}
-
-export function updateUndoButton() {
-  const count = state.undoStack.length;
-  dom.undoBtn.disabled = count === 0;
-  dom.undoBtn.textContent = `Rückgängig (${count}/${MAX_UNDO_STEPS})`;
-  if (count > 0) {
-    const last = state.undoStack[count - 1];
-    dom.undoBtn.title = `Rückgängig: ${last.label} (Strg+Z oder Steuerkreuz oben 0,6 s halten)`;
-  } else {
-    dom.undoBtn.title = 'Keine Aktion zum Rückgängigmachen';
-  }
-}
-
-function captureSnapshot(label) {
-  const { position, rotation } = getModelWorldTransform();
-  return {
-    label,
-    variant: state.activeVariant,
-    variants: [...state.variants],
-    lighting: getLighting(),
-    photo: state.photo && { ...state.photo },
-    modelPosition: [position.x, position.y, position.z],
-    modelRotation: [rotation.x, rotation.y, rotation.z],
-    selectedPartIndex: state.selectedPartIndex,
-    plumbLockEnabled: state.plumbLockEnabled,
-    sinkDepthMeters: state.sinkDepthMeters,
-    groundClipEnabled: state.groundClipEnabled,
-    slopeState: {
-      active: state.slopeActive,
-      normal: [state.groundNormal.x, state.groundNormal.y, state.groundNormal.z],
-      anchor: [state.groundAnchor.x, state.groundAnchor.y, state.groundAnchor.z],
-      angleDeg: state.slopeAngleDeg,
-      gradePct: state.slopeGradePct,
-      points: state.activeSlopePoints.map(p => [p.x, p.y, p.z])
-    },
-    parts: state.modelParts.map(p => ({
-      libraryIndex: p.libraryIndex,
-      libraryKey: p.libraryKey,
-      hasManualColor: p.hasManualColor,
-      colorSource: p.colorSource,
-      finishMaps: p.finishMaps,
-      baseLabel: p.baseLabel,
-      tileSizeMeters: p.tileSizeMeters,
-      uvRotationDeg: p.uvRotationDeg,
-      finishKey: p.finishKey,
-      wrapMode: p.wrapMode
-    })),
-    inscriptions: snapshotInscriptions()
-  };
-}
-
-export function pushUndoSnapshot(label) {
-  if (state.undoInProgress || state.modelParts.length === 0) return;
-  state.undoStack.push(captureSnapshot(label));
-  if (state.undoStack.length > MAX_UNDO_STEPS) releaseVariants(state.undoStack.shift().variants);
-  updateUndoButton();
-}
-
-export function clearUndoHistory() {
-  const variants = state.undoStack.flatMap(snap => snap.variants);
-  state.undoStack = [];
-  releaseVariants(variants);
-  updateUndoButton();
-}
-
-async function restoreColorTexture(part, { colorSource, wrapMode }, token) {
-  if (part.colorSource === colorSource) return;
-  const loaded = colorSource ? await loadTextureFromSource(colorSource, 'map', wrapMode) : null;
-  if (token !== state.materialLoadToken) loaded?.tex.dispose();
-  else setColorTexture(part, loaded?.tex ?? null, colorSource);
-}
-
-export async function undoLastAction() {
-  if (state.undoInProgress || state.undoStack.length === 0) return;
-  const snap = state.undoStack.pop();
-  state.undoInProgress = true;
-  restoreVariants(snap.variants, snap.variant);
-  const myToken = ++state.materialLoadToken;
-  updateUndoButton();
-  dom.statusLine.textContent = `Stelle wieder her: ${snap.label}...`;
-
-  try {
-    if (snap.slopeState) {
-      state.slopeCalibrationActive = false;
-      state.slopeActive = Boolean(snap.slopeState.active);
-      state.groundNormal.set(snap.slopeState.normal[0], snap.slopeState.normal[1], snap.slopeState.normal[2]).normalize();
-      state.groundAnchor.set(snap.slopeState.anchor[0], snap.slopeState.anchor[1], snap.slopeState.anchor[2]);
-      state.slopeAngleDeg = snap.slopeState.angleDeg || 0;
-      state.slopeGradePct = snap.slopeState.gradePct || 0;
-      state.activeSlopePoints = (snap.slopeState.points || []).map(arr => new THREE.Vector3(arr[0], arr[1], arr[2]));
-      state.slopePoints = state.activeSlopePoints.map(p => p.clone());
-      rebuildSlopeMarkers();
-    }
-    state.sinkDepthMeters = typeof snap.sinkDepthMeters === 'number' ? snap.sinkDepthMeters : 0;
-    if (typeof snap.groundClipEnabled === 'boolean') state.groundClipEnabled = snap.groundClipEnabled;
-
-    releaseModelGrab();
-    if (snap.plumbLockEnabled !== state.plumbLockEnabled) setPlumbLock(snap.plumbLockEnabled);
-    modelGroup.position.set(snap.modelPosition[0], snap.modelPosition[1], snap.modelPosition[2]);
-    modelGroup.rotation.set(snap.modelRotation[0], snap.modelRotation[1], snap.modelRotation[2]);
-    if (state.plumbLockEnabled) {
-      setModelUpright();
-      updateModelGroundPosition();
-    }
-
-    await restorePhotoState(snap.photo);
-    await restoreLighting(snap.lighting);
-
-    const count = Math.min(state.modelParts.length, snap.parts.length);
-    for (let i = 0; i < count; i++) {
-      if (myToken !== state.materialLoadToken) break;
-      const part = state.modelParts[i];
-      const sp = snap.parts[i];
-
-      await restoreColorTexture(part, sp, myToken);
-      if (myToken !== state.materialLoadToken) break;
-
-      part.libraryIndex = sp.libraryIndex;
-      part.libraryKey = sp.libraryKey;
-      part.hasManualColor = sp.hasManualColor;
-      part.finishMaps = sp.finishMaps;
-      part.baseLabel = sp.baseLabel;
-      setPartWrapMode(part, sp.wrapMode);
-      part.tileSizeMeters = sp.tileSizeMeters;
-      part.uvRotationDeg = sp.uvRotationDeg;
-      updateMetricUVsForPart(part);
-      await applyFinishToParts(sp.finishKey, [part]);
-    }
-
-    if (myToken !== state.materialLoadToken) return;
-
-    if (snap.selectedPartIndex === -1 && state.modelParts.length > 1) state.selectedPartIndex = -1;
-    else if (snap.selectedPartIndex >= 0 && snap.selectedPartIndex < state.modelParts.length) state.selectedPartIndex = snap.selectedPartIndex;
-
-    syncSlopeUI();
-    if (Array.isArray(snap.inscriptions)) {
-      restoreInscriptions(snap.inscriptions);
-    }
-    syncUIWithSelectedPart();
-    dom.statusLine.textContent = `Rückgängig ausgeführt: ${snap.label}`;
-  } catch (err) {
-    dom.errBox.textContent = 'Undo-Fehler: ' + err.message;
-  } finally {
-    state.undoInProgress = false;
-    updateUndoButton();
-    onInscriptionUISyncCallback?.();
-  }
 }
 
 // Steine aus der Bibliothek wandern mit ins Projekt, damit es auch ohne Internet und nach Änderungen
@@ -731,10 +548,10 @@ async function restoreProject(data, files, title) {
     warnings.push(`Inschriften konnten nicht vollständig geladen werden (${err.message}).`);
   }
 
-  onInscriptionUISyncCallback?.();
+  inscriptionsChanged();
   if (myToken !== state.materialLoadToken) return false;
 
-  syncUIWithSelectedPart();
+  partsChanged();
 
   if (warnings.length > 0) {
     showProjectNotice(`${title} geladen – Hinweise:\n• ` + [...new Set(warnings)].join('\n• '));

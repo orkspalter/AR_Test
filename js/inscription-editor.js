@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { state, dom } from './state.js';
 import { isModelOnlyView, renderer } from './scene.js';
-import { invalidateArMenu, isMenuInscriptionPage } from './menu.js';
+import { inscriptionsChanged, menuChanged, menuTabLeft, modelReset } from './events.js';
+import { getMenuTab } from './menu-panel.js';
 import { cancelSlopeCalibration } from './ground.js';
-import { pushUndoSnapshot } from './project.js';
+import { pushUndoSnapshot } from './undo.js';
 import { getCurrentPage, onPageChange } from './pages.js';
 import { importFont, isImportedFont, isMissingFont, removeFont } from './fonts.js';
 import {
@@ -91,7 +92,7 @@ function renderList(edited) {
 }
 
 // Gleicht Felder, Knöpfe und Rahmen mit dem Zustand ab, auch nach Rückgängig, Projekt- oder Modellwechsel
-export function syncInscriptionUI() {
+function syncInscriptionUI() {
   editedField = null;
   const item = getEditedInscription();
   if (item) {
@@ -114,7 +115,7 @@ export function syncInscriptionFrame() {
 }
 
 function syncControls(item) {
-  invalidateArMenu();
+  menuChanged();
   const placing = state.inscriptionPlaceMode;
   dom.inscriptionPlaceBtn.classList.toggle('active', placing);
   dom.inscriptionPlaceBtn.setAttribute('aria-pressed', String(placing));
@@ -166,7 +167,7 @@ export function stopInscriptionEditing() {
   if (state.editingInscriptionId) selectInscription(null);
 }
 
-export function leaveInscriptionPage() {
+function leaveInscriptionPage() {
   if (state.inscriptionPlaceMode) setInscriptionPlaceMode(false);
   stopInscriptionEditing();
 }
@@ -292,7 +293,7 @@ function placeInscription(raycaster, hit, partIndex) {
 // Liefert true, wenn der Klick der Inschrift galt und kein Bauteil gewählt werden soll
 export function handleInscriptionClick(raycaster, hit, partIndex) {
   const inXR = renderer.xr.isPresenting;
-  const pageOpen = inXR ? isMenuInscriptionPage() : !state.customerMode && getCurrentPage() === 'inscription';
+  const pageOpen = inXR ? getMenuTab() === 'inscription' : !state.customerMode && getCurrentPage() === 'inscription';
   if (!pageOpen || state.undoInProgress) return false;
   const edited = getEditedInscription();
   if (state.inscriptionPlaceMode) {
@@ -418,6 +419,9 @@ export function deleteInscription() {
 }
 
 export function initInscriptionEditor() {
+  inscriptionsChanged.listen(syncInscriptionUI);
+  modelReset.listen(syncInscriptionUI);
+
   dom.inscriptionTextInput.addEventListener('input', () => {
     // Ein geleertes Feld löscht die Inschrift nicht: Bis ein neuer Text kommt, bleibt der alte stehen
     const text = dom.inscriptionTextInput.value.slice(0, MAX_TEXT_LENGTH);
@@ -481,6 +485,7 @@ export function initInscriptionEditor() {
   onPageChange(() => {
     if (getCurrentPage() !== 'inscription' && !renderer.xr.isPresenting) leaveInscriptionPage();
   });
+  menuTabLeft.listen(tab => { if (tab === 'inscription') leaveInscriptionPage(); });
   renderer.xr.addEventListener('sessionstart', leaveInscriptionPage);
   renderer.xr.addEventListener('sessionend', leaveInscriptionPage);
 }

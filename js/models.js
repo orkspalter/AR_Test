@@ -2,16 +2,16 @@ import * as THREE from 'three';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
-import { CM_TO_METERS, FINISH_PRESETS, MAX_SEPARATE_PARTS, drawRoundedRect } from './config.js';
-import { state, dom, getTargetParts, getPrimaryPart } from './state.js';
-import { scene, modelGroup, pivotGroup, dimFrameGroup, releaseModelGrab, requestRender, setModelUpright } from './scene.js';
+import { CM_TO_METERS, MAX_SEPARATE_PARTS } from './config.js';
+import { state, dom } from './state.js';
+import { hudChanged, modelLoaded, modelReset, partsChanged } from './events.js';
+import { scene, modelGroup, pivotGroup, releaseModelGrab, setModelUpright } from './scene.js';
 import { applyClippingStateToMaterials, updateModelGroundPosition, updateSlopeVisuals } from './ground.js';
-import { updateArHud } from './hud.js';
+import { computeModelBox, getOrientedDimensionsCm, refreshDimensionReadout, updateDimensionFrame } from './dimensions.js';
 import { TEXTURE_SLOTS, createBaseStoneMaterial, pruneTextureCache, updateMetricUVsForPart } from './materials.js';
-import { syncModelLibrary } from './library.js';
-import { syncPhotoUI } from './photo.js';
-import { renderVariantButtons, resetVariants } from './variants.js';
-import { clearUndoHistory, hideProjectNotice, showProjectNotice } from './project.js';
+import { resetVariants } from './variants.js';
+import { clearUndoHistory } from './undo.js';
+import { hideProjectNotice, showProjectNotice } from './notice.js';
 import { clearAllInscriptionMeshes, pruneUnusedAssets } from './inscription.js';
 
 const stlLoader = new STLLoader();
@@ -22,211 +22,6 @@ const PLAUSIBLE_SIZE_CM = { min: 5, max: 400 };
 const ALLOWED_MODEL_EXTS = new Set(['stl', 'glb', 'gltf', 'obj']);
 let modelLoadToken = 0;
 
-// Bounding-Box im Lokalraum von modelGroup – unabhängig davon, wo das Modell steht oder ob es gegriffen ist
-export function computeModelBox() {
-  const box = new THREE.Box3();
-  const partBox = new THREE.Box3();
-  const matrix = new THREE.Matrix4();
-  pivotGroup.updateMatrix();
-  state.modelParts.forEach(({ mesh }) => {
-    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
-    mesh.updateMatrix();
-    matrix.multiplyMatrices(pivotGroup.matrix, mesh.matrix);
-    box.union(partBox.copy(mesh.geometry.boundingBox).applyMatrix4(matrix));
-  });
-  return box;
-}
-
-export function getOrientedDimensionsCm() {
-  const box = computeModelBox();
-  if (box.isEmpty()) return state.rawSizeCm.clone();
-  const sizeMeters = new THREE.Vector3();
-  box.getSize(sizeMeters);
-  return sizeMeters.multiplyScalar(100);
-}
-
-export function getDimensionSummaryCm() {
-  const dims = getOrientedDimensionsCm();
-  const sx = dims.x.toFixed(1).replace('.', ',');
-  const sy = dims.y.toFixed(1).replace('.', ',');
-  const sz = dims.z.toFixed(1).replace('.', ',');
-  return `${sx} × ${sy} × ${sz} cm`;
-}
-
-export function refreshDimensionReadout() {
-  const partCount = state.modelParts.length;
-  const partInfo = !state.customerMode && partCount > 1 ? ` | Bauteile: ${partCount}` : '';
-  dom.dims.textContent = `Maße (B×H×T): ${getDimensionSummaryCm()}${partInfo}`;
-}
-
-function createMeasureSprite(text) {
-  const c = document.createElement('canvas');
-  c.width = 360;
-  c.height = 76;
-  const ctx = c.getContext('2d');
-
-  ctx.fillStyle = 'rgba(10, 14, 22, 0.86)';
-  ctx.strokeStyle = '#00d2ff';
-  ctx.lineWidth = 3;
-  drawRoundedRect(ctx, 4, 4, c.width - 8, c.height - 8, 14);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.font = 'bold 30px sans-serif';
-  ctx.fillStyle = '#ffffff';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, c.width / 2, c.height / 2 + 2);
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const mat = new THREE.SpriteMaterial({ map: tex, depthTest: false });
-  const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(0.24, 0.05, 1);
-  sprite.renderOrder = 998;
-  return sprite;
-}
-
-export function updateDimensionFrame() {
-  while (dimFrameGroup.children.length > 0) {
-    const child = dimFrameGroup.children[0];
-    if (child.geometry) child.geometry.dispose();
-    if (child.material) {
-      if (child.material.map) child.material.map.dispose();
-      child.material.dispose();
-    }
-    dimFrameGroup.remove(child);
-  }
-
-  dimFrameGroup.visible = state.dimFrameVisible;
-  if (!state.dimFrameVisible) return;
-
-  const box = computeModelBox();
-
-  if (box.isEmpty()) return;
-
-  const size = new THREE.Vector3();
-  const center = new THREE.Vector3();
-  box.getSize(size);
-  box.getCenter(center);
-
-  const edges = new THREE.EdgesGeometry(new THREE.BoxGeometry(size.x, size.y, size.z));
-  const line = new THREE.LineSegments(
-    edges,
-    new THREE.LineBasicMaterial({ color: 0x00d2ff, transparent: true, opacity: 0.85 })
-  );
-  line.position.copy(center);
-  dimFrameGroup.add(line);
-
-  const wCm = (size.x * 100).toFixed(1).replace('.', ',');
-  const hCm = (size.y * 100).toFixed(1).replace('.', ',');
-  const dCm = (size.z * 100).toFixed(1).replace('.', ',');
-
-  const wLabel = createMeasureSprite(`B: ${wCm} cm`);
-  wLabel.position.set(center.x, box.min.y + 0.03, box.max.z + 0.05);
-  dimFrameGroup.add(wLabel);
-
-  const hLabel = createMeasureSprite(`H: ${hCm} cm`);
-  hLabel.position.set(box.max.x + 0.13, center.y, box.max.z);
-  dimFrameGroup.add(hLabel);
-
-  const dLabel = createMeasureSprite(`T: ${dCm} cm`);
-  dLabel.position.set(box.max.x + 0.13, box.min.y + 0.03, center.z);
-  dimFrameGroup.add(dLabel);
-}
-
-export function refreshPartEmissive() {
-  if (state.highlightTimeout) return;
-  requestRender();
-  state.modelParts.forEach((p, idx) => {
-    if (idx === state.hoveredPartIndex) p.material.emissive.setHex(0x0c3d59);
-    else p.material.emissive.setHex(0x000000);
-  });
-}
-
-export function flashSelectedParts() {
-  requestRender();
-  if (state.highlightTimeout) clearTimeout(state.highlightTimeout);
-  state.modelParts.forEach(p => p.material.emissive.setHex(0x000000));
-
-  getTargetParts().forEach(p => p.material.emissive.setHex(0x1e5799));
-
-  state.highlightTimeout = setTimeout(() => {
-    state.highlightTimeout = null;
-    refreshPartEmissive();
-  }, 360);
-}
-
-export function renderPartButtons() {
-  // Neuaufbau würde den Tastaturfokus verlieren
-  const focusedIdx = [...dom.partsButtons.children].indexOf(document.activeElement);
-  dom.partsButtons.innerHTML = '';
-
-  state.modelParts.forEach((part, idx) => {
-    const btn = document.createElement('button');
-    btn.className = 'partBtn' + (state.selectedPartIndex === idx ? ' active' : '');
-    btn.textContent = part.name;
-    btn.addEventListener('click', () => {
-      state.selectedPartIndex = idx;
-      syncUIWithSelectedPart();
-      flashSelectedParts();
-    });
-    dom.partsButtons.appendChild(btn);
-  });
-
-  if (state.modelParts.length > 1) {
-    const allBtn = document.createElement('button');
-    allBtn.className = 'partBtn' + (state.selectedPartIndex === -1 ? ' active' : '');
-    allBtn.textContent = 'Alle Bauteile';
-    allBtn.addEventListener('click', () => {
-      state.selectedPartIndex = -1;
-      syncUIWithSelectedPart();
-      flashSelectedParts();
-    });
-    dom.partsButtons.appendChild(allBtn);
-  }
-
-  if (focusedIdx >= 0) dom.partsButtons.children[focusedIdx]?.focus({ preventScroll: true });
-}
-
-export function syncUIWithSelectedPart() {
-  renderPartButtons();
-  const primary = getPrimaryPart();
-  if (!primary) return;
-
-  dom.tileSizeSlider.value = primary.tileSizeMeters.toFixed(2);
-  const cm = Math.round(primary.tileSizeMeters * 100);
-  dom.tileSizeVal.textContent = `${cm} cm`;
-
-  dom.uvRotBtn.textContent = `${primary.uvRotationDeg}°  –  um 45° drehen`;
-
-  document.querySelectorAll('.finishBtn').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.finish === primary.finishKey);
-  });
-
-  const ownMaps = primary.finishMaps[primary.finishKey];
-  dom.finishMapsLabel.textContent = `Eigene Maps für „${FINISH_PRESETS[primary.finishKey].label}“`;
-  dom.normalInput.parentElement.classList.toggle('active', Boolean(ownMaps?.normalMap));
-  dom.roughnessInput.parentElement.classList.toggle('active', Boolean(ownMaps?.roughnessMap));
-  dom.clearFinishMapsBtn.disabled = !ownMaps;
-
-  document.querySelectorAll('.libBtn').forEach((btn, i) => {
-    btn.classList.toggle('active', primary.libraryIndex === i);
-  });
-
-  dom.wrapRepeat.classList.toggle('active', primary.wrapMode === THREE.RepeatWrapping);
-  dom.wrapMirror.classList.toggle('active', primary.wrapMode === THREE.MirroredRepeatWrapping);
-
-  const scopeName = state.selectedPartIndex === -1 ? 'Alle Bauteile' : primary.name;
-  const materialText = primary.baseLabel === 'Standard-Oberfläche' ? 'noch kein Material gewählt' : primary.baseLabel;
-  dom.statusLine.textContent = `Ausgewählt: ${scopeName} – ${materialText}`;
-
-  renderVariantButtons();
-  syncPhotoUI();
-  refreshDimensionReadout();
-  updateArHud();
-}
-
 export function updateFloorAlignment() {
   pivotGroup.position.set(0, 0, 0);
   const box = computeModelBox();
@@ -236,16 +31,7 @@ export function updateFloorAlignment() {
   updateSlopeVisuals();
   updateDimensionFrame();
   refreshDimensionReadout();
-  updateArHud();
-}
-
-// Reihenfolge: Bauteil 1 … n, dann „Alle Bauteile“ (-1)
-export function selectNextPart(step = 1) {
-  const count = state.modelParts.length;
-  if (count <= 1) return;
-  state.selectedPartIndex = (state.selectedPartIndex + 1 + step + count + 1) % (count + 1) - 1;
-  syncUIWithSelectedPart();
-  flashSelectedParts();
+  hudChanged();
 }
 
 export function setPlumbLock(enabled) {
@@ -261,21 +47,7 @@ export function setPlumbLock(enabled) {
     setModelUpright();
     updateModelGroundPosition();
   }
-  if (state.modelParts.length > 0) updateArHud();
-}
-
-export function setDimFrameVisible(visible) {
-  state.dimFrameVisible = Boolean(visible);
-  dom.dimFrameBtn.classList.toggle('active', state.dimFrameVisible);
-  dom.dimFrameBtn.textContent = `Maßrahmen: ${state.dimFrameVisible ? 'AN' : 'AUS'}`;
-  updateDimensionFrame();
-  if (state.modelParts.length > 0) updateArHud();
-}
-
-let onModelResetCallback = null;
-
-export function setOnModelResetCallback(fn) {
-  onModelResetCallback = typeof fn === 'function' ? fn : null;
+  if (state.modelParts.length > 0) hudChanged();
 }
 
 export function setPartsFromGeometries(partSpecs) {
@@ -345,9 +117,9 @@ export function setPartsFromGeometries(partSpecs) {
 
   state.selectedPartIndex = 0;
   applyClippingStateToMaterials(true);
-  syncUIWithSelectedPart();
+  partsChanged();
   updateFloorAlignment();
-  onModelResetCallback?.();
+  modelReset();
 }
 
 export function splitStlIntoConnectedParts(geometry) {
@@ -544,7 +316,7 @@ function commitLoadedModel(nextRaw, file) {
   state.currentModelFileName = file.name;
   state.currentModelFile = file;
   dom.modelFileNameLabel.textContent = file.name;
-  syncModelLibrary();
+  modelLoaded();
   checkModelSize(Boolean(nextRaw.isGltf));
   if (prevRaw && prevRaw !== nextRaw) disposeLoadedModelRaw(prevRaw);
 }

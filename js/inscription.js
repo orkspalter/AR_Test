@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
 import { CM_TO_METERS, WORLD_Z_AXIS, round4, clamp01 } from './config.js';
 import { state } from './state.js';
+import { clippingChanged } from './events.js';
 import { MAX_GPU_TEX, requestRender } from './scene.js';
 import { isClippingActiveNow, groundClipPlane } from './ground.js';
 
@@ -38,7 +39,7 @@ export function initInscription() {
   lastClipActive = isClippingActiveNow();
 }
 
-export function syncInscriptionClipping() {
+function syncInscriptionClipping() {
   const clipActive = isClippingActiveNow();
   if (clipActive === lastClipActive) return;
   lastClipActive = clipActive;
@@ -49,6 +50,8 @@ export function syncInscriptionClipping() {
     mesh.material.needsUpdate = true;
   }
 }
+
+clippingChanged.listen(syncInscriptionClipping);
 
 // ==========================================================================
 // 3. Text-Canvas & PNG/WebP-Asset-Lader

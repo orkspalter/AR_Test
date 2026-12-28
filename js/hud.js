@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { getKeySummary } from './keys.js';
 import { FINISH_PRESETS, MAX_UNDO_STEPS, drawRoundedRect } from './config.js';
 import { state, getPrimaryPart } from './state.js';
+import { hudChanged, menuChanged } from './events.js';
 import { scene, renderer, getActiveLightingLabel, requestRender } from './scene.js';
 import { getSlopeSummaryText } from './ground.js';
 import { setInscriptionPlaceMode, syncInscriptionFrame } from './inscription-editor.js';
-import { getDimensionSummaryCm, setDimFrameVisible } from './models.js';
-import { panelColors, arMenuMesh, createPanelMaterial, invalidateArMenu, refreshArMenu } from './menu.js';
+import { getDimensionSummaryCm, setDimFrameVisible } from './dimensions.js';
+import { panelColors, arMenuMesh, createPanelMaterial } from './menu-panel.js';
 
 const hudCanvas = document.createElement('canvas');
 hudCanvas.width = 1080;
@@ -101,7 +102,6 @@ export function updateArPanel(head) {
   }
   arPanelGroup.visible = show;
   arMenuMesh.visible = state.arLegendVisible;
-  if (arMenuMesh.visible) refreshArMenu();
 }
 
 // Beim Absetzen des Modells mitnehmen, außer der Nutzer hat die Tafel selbst platziert
@@ -153,9 +153,9 @@ export function toggleArLegend() {
 }
 
 // Zeichnet die Infoleiste neu und merkt das Menü zum Neuzeichnen vor
-export function updateArHud() {
+function updateArHud() {
   requestRender();
-  invalidateArMenu();
+  menuChanged();
   const ctx = hudCtx;
   const w = hudCanvas.width;
   const h = hudCanvas.height;
@@ -242,3 +242,5 @@ export function updateArHud() {
 
   hudMaterial.map.needsUpdate = true;
 }
+
+hudChanged.listen(updateArHud);
