@@ -14,7 +14,7 @@ test('sw.js: Offline-Liste nennt genau die Dateien der Seite', () => {
   const listed = [...block.matchAll(/'([^']+)'/g)].map(match => match[1]);
   const expected = [
     './', 'styles.css', 'steine.json', 'modelle.json', 'manifest.webmanifest',
-    ...['js', 'assets', 'lib'].flatMap(listFiles).filter(name => !name.endsWith('LICENSE'))
+    ...['js', 'assets', 'lib'].flatMap(listFiles).filter(name => !/LICENSE$|\.md$/.test(name))
   ];
   expect([...listed].sort()).toEqual(expected.sort());
 });

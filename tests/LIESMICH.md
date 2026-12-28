@@ -19,12 +19,13 @@ Nur ein Bereich: `npm test -- rueckgaengig`
 
 | Datei | Inhalt |
 |---|---|
+| `brille.spec.js` | AR-Sitzung mit simulierter Brille: Start, Zeichnen, Greifen, Ende |
 | `dateien.spec.js` | Offline-Liste in `sw.js`, `steine.json`, `modelle.json` |
 | `module.spec.js` | ZIP-Archiv, Kamera aus dem Foto |
 | `modelle.spec.js` | Maße, Maßwarnung, Rückfrage beim Modellwechsel |
 | `projekt.spec.js` | Speichern, Laden, ältere Projektdateien, automatisches Sichern |
 | `rueckgaengig.spec.js` | Jeder Schritt stellt den Stand genau wieder her |
-| `start.spec.js` | Kundenlink, AR/VR-Knopf (simulierte Brille), Start ohne Internet |
+| `start.spec.js` | Kundenlink, AR/VR-Knopf, sparsames Zeichnen, Content-Security-Policy, Start ohne Internet |
 
 Nicht geprüft werden echte Brillen und Handys, Safari, Firefox und das Aussehen.
 

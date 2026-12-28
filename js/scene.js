@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { LIGHTING_PRESETS, clamp01, smoothstep } from './config.js';
 import { state, dom } from './state.js';
 import { updateArHud } from './hud.js';
@@ -41,8 +41,8 @@ controls.update();
 
 const pmremGenerator = new THREE.PMREMGenerator(renderer);
 pmremGenerator.compileEquirectangularShader();
-const rgbeLoader = new RGBELoader();
-rgbeLoader.setDataType(THREE.HalfFloatType);
+const hdrLoader = new HDRLoader();
+hdrLoader.setDataType(THREE.HalfFloatType);
 
 let currentEnvRenderTarget = null;
 let currentSkyPreviewTex = null;
@@ -87,6 +87,14 @@ const modelWorldPos = new THREE.Vector3();
 
 export function getModelWorldPosition() {
   return modelGroup.getWorldPosition(modelWorldPos);
+}
+
+// Kopf in der Brille. Die Kamera von Three.js sitzt am linken Auge, die Mitte zwischen den Augen ist hier genauer.
+export function getHeadPose() {
+  const { position, quaternion, cameras } = renderer.xr.getCamera();
+  const head = { position: position.clone(), quaternion: quaternion.clone() };
+  if (cameras.length === 2) head.position.lerpVectors(cameras[0].position, cameras[1].position, 0.5);
+  return head;
 }
 
 export function getModelWorldTransform() {
@@ -305,7 +313,7 @@ export function applyLightingPreset(key) {
 
 // Selbst zusammengesetzt statt mit loadAsync: Dort löst eine defekte Datei einen Fehler aus, der sich nicht abfangen lässt
 function createHdrTexture(buffer) {
-  const { data, width, height, type } = rgbeLoader.parse(buffer);
+  const { data, width, height, type } = hdrLoader.parse(buffer);
   const tex = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, type);
   tex.colorSpace = THREE.LinearSRGBColorSpace;
   tex.minFilter = THREE.LinearFilter;

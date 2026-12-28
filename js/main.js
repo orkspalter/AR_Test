@@ -13,6 +13,7 @@ import {
   applyLightingPreset,
   setSunAzimuth,
   isRenderDue,
+  getHeadPose,
   loadCustomHdri,
   handleResize,
   updateDesktopView
@@ -482,9 +483,10 @@ window.__viewerStarted = true;
 // ==========================================================================
 // 13. Render-Loop (dt geklemmt gegen Sprünge nach Tab-/Dialogwechsel)
 // ==========================================================================
-const clock = new THREE.Clock();
+const timer = new THREE.Timer();
 renderer.setAnimationLoop(() => {
-  const dt = Math.min(clock.getDelta(), 0.1);
+  timer.update();
+  const dt = Math.min(timer.getDelta(), 0.1);
   if (!renderer.xr.isPresenting && !isRenderDue()) return;
 
   updateGrabTransform();
@@ -494,7 +496,7 @@ renderer.setAnimationLoop(() => {
   updateTriggerHoldProgress();
 
   if (renderer.xr.isPresenting) {
-    updateArPanel(renderer.xr.getCamera());
+    updateArPanel(getHeadPose());
   }
 
   handleXRGamepads(dt);

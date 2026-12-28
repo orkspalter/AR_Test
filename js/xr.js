@@ -14,6 +14,7 @@ import {
   renderer,
   modelGroup,
   applyDesktopBackground,
+  getHeadPose,
   updateSunLightPosition,
   handleResize,
   releaseModelGrab,
@@ -261,23 +262,23 @@ export function performTriggerReset() {
     releaseModelGrab();
   }
   pushUndoSnapshot('Position vor dir abgesetzt');
-  const xrCam = renderer.xr.getCamera();
-  const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(xrCam.quaternion);
+  const head = getHeadPose();
+  const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(head.quaternion);
   dir.y = 0;
   if (dir.lengthSq() < 1e-5) dir.set(0, 0, -1);
   dir.normalize();
 
-  const tx = xrCam.position.x + dir.x * 1.2;
-  const tz = xrCam.position.z + dir.z * 1.2;
+  const tx = head.position.x + dir.x * 1.2;
+  const tz = head.position.z + dir.z * 1.2;
   modelGroup.position.x = tx;
   modelGroup.position.z = tz;
   modelGroup.position.y = getGroundHeightAt(tx, tz) - state.sinkDepthMeters;
 
-  const yaw = Math.atan2(xrCam.position.x - tx, xrCam.position.z - tz);
+  const yaw = Math.atan2(head.position.x - tx, head.position.z - tz);
   modelGroup.rotation.set(0, yaw, 0);
   updateSlopeVisuals();
   updateSunLightPosition();
-  repositionArPanel(xrCam);
+  repositionArPanel(head);
   dom.statusLine.textContent = 'Modell 1,2 m vor dir auf dem Boden abgesetzt.';
   updateArHud();
 }
@@ -359,7 +360,7 @@ function tryStartPanelGrab(i, button) {
 function endPanelGrab() {
   if (!panelGrab) return;
   panelGrab = null;
-  if (arPanelGroup.visible) rememberPanelPlacement(renderer.xr.getCamera());
+  if (arPanelGroup.visible) rememberPanelPlacement(getHeadPose());
 }
 
 function updatePanelGrab() {
@@ -370,7 +371,7 @@ function updatePanelGrab() {
   }
   aimRayFromController(panelGrab.index);
   const target = xrRaycaster.ray.at(panelGrab.distance, new THREE.Vector3());
-  moveArPanel(renderer.xr.getCamera(), target, panelGrab.localPoint);
+  moveArPanel(getHeadPose(), target, panelGrab.localPoint);
 }
 
 export function setupXRControllers() {

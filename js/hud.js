@@ -55,31 +55,31 @@ export function getPanelTargets() {
   return arPanelGroup.visible ? arPanelGroup.children.filter(mesh => mesh.visible) : [];
 }
 
-function getFlatViewDirection(xrCam) {
-  const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(xrCam.quaternion);
+function getFlatViewDirection(head) {
+  const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(head.quaternion);
   dir.y = 0;
   if (dir.lengthSq() < 1e-5) dir.set(0, 0, -1);
   return dir.normalize();
 }
 
-function placeArPanel(xrCam) {
-  const dir = getFlatViewDirection(xrCam).applyAxisAngle(UP_AXIS, panelPlacement.sideAngle);
-  arPanelGroup.position.copy(xrCam.position).addScaledVector(dir, panelPlacement.distance);
+function placeArPanel(head) {
+  const dir = getFlatViewDirection(head).applyAxisAngle(UP_AXIS, panelPlacement.sideAngle);
+  arPanelGroup.position.copy(head.position).addScaledVector(dir, panelPlacement.distance);
   arPanelGroup.position.y += panelPlacement.height;
-  arPanelGroup.lookAt(xrCam.position);
+  arPanelGroup.lookAt(head.position);
   arPanelGroup.updateMatrixWorld(true);
 }
 
 // Hält den gegriffenen Punkt der Tafel am Laser und dreht sie dabei zum Nutzer
-export function moveArPanel(xrCam, targetPoint, localGrabPoint) {
-  arPanelGroup.lookAt(xrCam.position);
+export function moveArPanel(head, targetPoint, localGrabPoint) {
+  arPanelGroup.lookAt(head.position);
   arPanelGroup.position.copy(localGrabPoint).applyQuaternion(arPanelGroup.quaternion).negate().add(targetPoint);
   arPanelGroup.updateMatrixWorld(true);
 }
 
-export function rememberPanelPlacement(xrCam) {
-  const rel = arPanelGroup.position.clone().sub(xrCam.position);
-  const view = getFlatViewDirection(xrCam);
+export function rememberPanelPlacement(head) {
+  const rel = arPanelGroup.position.clone().sub(head.position);
+  const view = getFlatViewDirection(head);
   const angle = Math.atan2(rel.x * view.z - rel.z * view.x, rel.x * view.x + rel.z * view.z);
   panelPlacement.sideAngle = THREE.MathUtils.clamp(angle, -PANEL_MAX_SIDE_ANGLE, PANEL_MAX_SIDE_ANGLE);
   panelPlacement.distance = Math.max(0.5, Math.hypot(rel.x, rel.z));
@@ -89,14 +89,14 @@ export function rememberPanelPlacement(xrCam) {
 
 // Pro XR-Frame: Tafel beim Einblenden vor dem Nutzer platzieren. Während der Gefällemessung
 // bleibt die Infoleiste auch ohne Menü sichtbar, sonst fehlt die Anleitung.
-export function updateArPanel(xrCam) {
+export function updateArPanel(head) {
   if (arPanelGroup.parent !== scene) {
     arPanelGroup.add(arMenuMesh);
     scene.add(arPanelGroup);
   }
   const show = state.arLegendVisible || state.slopeCalibrationActive;
   if (show && !arPanelGroup.visible) {
-    placeArPanel(xrCam);
+    placeArPanel(head);
     updateArHud();
   }
   arPanelGroup.visible = show;
@@ -105,8 +105,8 @@ export function updateArPanel(xrCam) {
 }
 
 // Beim Absetzen des Modells mitnehmen, außer der Nutzer hat die Tafel selbst platziert
-export function repositionArPanel(xrCam) {
-  if (arPanelGroup.visible && !panelMovedByUser) placeArPanel(xrCam);
+export function repositionArPanel(head) {
+  if (arPanelGroup.visible && !panelMovedByUser) placeArPanel(head);
 }
 
 function restoreDimFrame() {

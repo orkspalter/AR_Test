@@ -54,10 +54,11 @@ const FILES = [
   'lib/three/addons/controls/OrbitControls.js',
   'lib/three/addons/geometries/DecalGeometry.js',
   'lib/three/addons/loaders/GLTFLoader.js',
+  'lib/three/addons/loaders/HDRLoader.js',
   'lib/three/addons/loaders/OBJLoader.js',
-  'lib/three/addons/loaders/RGBELoader.js',
   'lib/three/addons/loaders/STLLoader.js',
-  'lib/three/addons/utils/BufferGeometryUtils.js'
+  'lib/three/addons/utils/BufferGeometryUtils.js',
+  'lib/three/addons/utils/SkeletonUtils.js'
 ];
 const UPDATE_WAIT_MS = 2500;
 
