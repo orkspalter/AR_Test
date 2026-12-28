@@ -1,0 +1,10 @@
+{
+  "modelle": [
+    {
+      "id": "einfassung-6-teile",
+      "name": "Einfassung_6_Teile",
+      "file": "./modelle/einfassung-6-teile.stl",
+      "preview": "./modelle/einfassung-6-teile.webp"
+    }
+  ]
+}
