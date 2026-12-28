@@ -151,6 +151,22 @@ function startModelGrab(i) {
   }
 }
 
+// true / false = Antwort des Browsers, null = keine Antwort (z. B. weil die Brillen-Software noch startet)
+function isModeSupported(mode) {
+  return withTimeout(navigator.xr.isSessionSupported(mode).catch(() => false), 2500).catch(() => null);
+}
+
+async function updateXRButton() {
+  const arOk = await isModeSupported('immersive-ar');
+  const vrOk = arOk ? null : await isModeSupported('immersive-vr');
+  const isMissing = arOk === false && vrOk === false;
+  state.xrMode = arOk ? 'immersive-ar' : 'immersive-vr';
+  dom.xrButton.disabled = isMissing;
+  dom.xrButton.title = isMissing && !isTouchLayout() ? 'Brille verbinden, dann die Seite neu laden' : '';
+  if (isMissing) dom.xrButton.textContent = isTouchLayout() ? 'Kein AR auf diesem Gerät' : 'Keine AR/VR-Brille gefunden';
+  else dom.xrButton.textContent = arOk ? 'AR starten' : 'VR starten';
+}
+
 export async function initXRButton() {
   if (!('xr' in navigator)) {
     dom.xrButton.textContent = window.isSecureContext
@@ -158,23 +174,9 @@ export async function initXRButton() {
       : 'WebXR nicht verfügbar (HTTPS prüfen)';
     return;
   }
-  const arOk = await withTimeout(navigator.xr.isSessionSupported('immersive-ar'), 2500).catch(() => false);
-  if (arOk) {
-    state.xrMode = 'immersive-ar';
-    dom.xrButton.textContent = 'AR starten';
-    dom.xrButton.disabled = false;
-    return;
-  }
-  const vrOk = await withTimeout(navigator.xr.isSessionSupported('immersive-vr'), 2500).catch(() => false);
-  if (vrOk) {
-    state.xrMode = 'immersive-vr';
-    dom.xrButton.textContent = 'VR starten';
-    dom.xrButton.disabled = false;
-    return;
-  }
-  state.xrMode = 'immersive-vr';
-  dom.xrButton.textContent = 'VR starten';
-  dom.xrButton.disabled = false;
+  // Brille während der Nutzung verbunden oder getrennt
+  navigator.xr.addEventListener?.('devicechange', () => { if (!renderer.xr.isPresenting) updateXRButton(); });
+  await updateXRButton();
 }
 
 // AR am Handy oder Tablet: Bildschirm statt Brille

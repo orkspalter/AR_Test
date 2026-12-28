@@ -11,12 +11,14 @@ import { TEXTURE_SLOTS, createBaseStoneMaterial, pruneTextureCache, updateMetric
 import { syncModelLibrary } from './library.js';
 import { syncPhotoUI } from './photo.js';
 import { renderVariantButtons, resetVariants } from './variants.js';
-import { clearUndoHistory } from './project.js';
+import { clearUndoHistory, hideProjectNotice, showProjectNotice } from './project.js';
 import { clearAllInscriptionMeshes, pruneUnusedAssets } from './inscription.js';
 
 const stlLoader = new STLLoader();
 const gltfLoader = new GLTFLoader();
 const objLoader = new OBJLoader();
+// Längste Seite: Außerhalb dieser Grenzen ist die Datei vermutlich in einer anderen Einheit gespeichert
+const PLAUSIBLE_SIZE_CM = { min: 5, max: 400 };
 const ALLOWED_MODEL_EXTS = new Set(['stl', 'glb', 'gltf', 'obj']);
 let modelLoadToken = 0;
 
@@ -514,6 +516,18 @@ function disposeLoadedModelRaw(raw) {
   }
 }
 
+// STL und OBJ enthalten keine Einheit; ein Export in Millimetern wäre sonst unbemerkt zehnmal zu groß
+function checkModelSize(isGltf) {
+  const longestCm = Math.max(...getOrientedDimensionsCm().toArray());
+  if (longestCm >= PLAUSIBLE_SIZE_CM.min && longestCm <= PLAUSIBLE_SIZE_CM.max) {
+    hideProjectNotice();
+    return;
+  }
+  const length = longestCm.toLocaleString('de-DE', { maximumFractionDigits: 1 });
+  const rule = isGltf ? 'GLB und GLTF werden in Metern gelesen' : 'STL und OBJ werden in Zentimetern gelesen';
+  showProjectNotice(`Bitte Größe prüfen: Die längste Seite des Modells misst ${length} cm. ${rule}. Stimmt das Maß nicht, das Modell bitte in dieser Einheit neu exportieren.`);
+}
+
 function commitLoadedModel(nextRaw, file) {
   const prevRaw = state.loadedModelRaw;
   state.loadedModelRaw = nextRaw;
@@ -528,6 +542,7 @@ function commitLoadedModel(nextRaw, file) {
   state.currentModelFile = file;
   dom.modelFileNameLabel.textContent = file.name;
   syncModelLibrary();
+  checkModelSize(Boolean(nextRaw.isGltf));
   if (prevRaw && prevRaw !== nextRaw) disposeLoadedModelRaw(prevRaw);
 }
 

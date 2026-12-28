@@ -32,6 +32,9 @@ function hasContent(data) {
     || data.variants.some(v => v.parts.some(part => Object.values(part.textures).some(Boolean))));
 }
 
+// Gibt es etwas, das ein neues oder geladenes Projekt ersetzen würde?
+export const hasProjectWork = () => hasContent(collectProject().data) || state.undoStack.length > 0;
+
 // Bilddaten der Ornamente sind über ihre assetId eindeutig und bleiben beim Vergleich außen vor
 function getSignature(data, files) {
   return JSON.stringify([data, files.map(({ name, key }) => [name, key])],
@@ -162,7 +165,7 @@ export async function askForNewProject() {
     dom.statusLine.textContent = 'Bitte warten, bis das Laden abgeschlossen ist.';
     return;
   }
-  if (!hasContent(collectProject().data) && state.undoStack.length === 0) {
+  if (!hasProjectWork()) {
     window.location.reload();
     return;
   }

@@ -43,7 +43,8 @@ import {
   updateTextureWrapping,
   applyManualColorFile,
   applyManualFinishFile,
-  clearFinishMaps
+  clearFinishMaps,
+  getPartSources
 } from './materials.js';
 import {
   hideProjectNotice,
@@ -98,7 +99,7 @@ import {
   setPhotoYaw
 } from './photo.js';
 import { loadStoredFonts } from './fonts.js';
-import { askForNewProject, initAutosave, initNewProjectDialog } from './autosave.js';
+import { askForNewProject, hasProjectWork, initAutosave, initNewProjectDialog } from './autosave.js';
 
 // ==========================================================================
 // 2. Hilfsfunktionen (Fehleranzeige, Datei-Uploads, Slider-Undo, UI-Sync)
@@ -121,6 +122,10 @@ const bindFileInput = (inputEl, handler) => {
     }
   });
 };
+
+// Beim Modellwechsel gehen Material, Varianten, Inschriften und die Rückgängig-Schritte verloren
+const hasModelWork = () => state.variants.length > 1 || state.inscriptions.length > 0
+  || state.undoStack.length > 0 || state.modelParts.some(part => getPartSources(part).length > 0);
 
 const bindRangeUndo = (slider, stateFlag, label, onValue) => {
   slider.addEventListener('pointerdown', () => { state[stateFlag] = false; });
@@ -250,6 +255,7 @@ initSaveDialog();
 dom.newProjectBtn.addEventListener('click', askForNewProject);
 initNewProjectDialog();
 bindFileInput(dom.loadProjectInput, (file) => {
+  if (hasProjectWork() && !window.confirm('Das geladene Projekt ersetzt alles, was gerade geöffnet ist. Fortfahren?')) return;
   loadProjectFromFile(file).finally(syncInscriptionUI);
 });
 dom.closeNoticeBtn.addEventListener('click', hideProjectNotice);
@@ -262,7 +268,10 @@ dom.posLockedBtn.addEventListener('click', () => setPositionLocked(true));
 // ==========================================================================
 // 6. UI-Events: 3D-Modell & manuelle Texturen
 // ==========================================================================
-bindFileInput(dom.modelInput, loadModelFile);
+bindFileInput(dom.modelInput, (file) => {
+  if (hasModelWork() && !window.confirm('Material, Varianten und Inschriften gehen beim Modellwechsel verloren. Fortfahren?')) return;
+  loadModelFile(file);
+});
 bindFileInput(dom.texInput, applyManualColorFile);
 bindFileInput(dom.normalInput, file => applyManualFinishFile('normalMap', file));
 bindFileInput(dom.roughnessInput, file => applyManualFinishFile('roughnessMap', file));
@@ -460,6 +469,8 @@ syncDesktopSkyButton();
 syncSlopeUI();
 updateCustomerHeader();
 updateUndoButton();
+// Link für Kunden: …/?ansicht=kunde öffnet gleich den Kundenmodus
+if (new URLSearchParams(window.location.search).get('ansicht') === 'kunde') setCustomerMode(true);
 const librariesReady = loadLibraries();
 initAutosave(Promise.all([librariesReady, fontsReady]));
 enableOfflineUse();
