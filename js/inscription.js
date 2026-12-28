@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
 import { CM_TO_METERS, WORLD_Z_AXIS, round4, clamp01 } from './config.js';
 import { state } from './state.js';
-import { MAX_GPU_TEX } from './scene.js';
+import { MAX_GPU_TEX, requestRender } from './scene.js';
 import { isClippingActiveNow, groundClipPlane } from './ground.js';
 
 export const MAX_INSCRIPTIONS = 12;
@@ -266,6 +266,7 @@ function buildDecalMaterial(item) {
 }
 
 function buildDecalMesh(item, part) {
+  requestRender();
   if (!part?.mesh?.geometry) return null;
   const material = buildDecalMaterial(item);
   if (!material) return null;
@@ -281,6 +282,7 @@ function buildDecalMesh(item, part) {
 // 5. Neuaufbau, Disposal & Asset-Garbage-Collection
 // ==========================================================================
 export function disposeInscriptionMesh(id) {
+  requestRender();
   const mesh = decalMeshes.get(id);
   if (!mesh) return;
   mesh.parent?.remove(mesh);
@@ -311,6 +313,7 @@ export function rebuildAllInscriptions() {
 // Nach dem Bearbeiten nur diese Inschrift erneuern. Ohne geänderte Lage oder Größe genügt das Material,
 // das Projizieren auf große Modelle dauert spürbar länger.
 export function refreshInscription(item, geometryChanged) {
+  requestRender();
   const mesh = decalMeshes.get(item.id);
   if (mesh && !geometryChanged) {
     const material = buildDecalMaterial(item);
@@ -343,6 +346,7 @@ let selectionFrame = null;
 
 // Rahmen um die Inschrift, die gerade bearbeitet wird (null = keiner)
 export function showInscriptionFrame(item) {
+  requestRender();
   if (selectionFrame) {
     selectionFrame.removeFromParent();
     selectionFrame.geometry.dispose();

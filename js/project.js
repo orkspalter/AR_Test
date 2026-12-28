@@ -563,7 +563,8 @@ export async function loadProjectFromFile(file) {
     if (!json) throw new Error(`${PROJECT_JSON_NAME} fehlt im Archiv.`);
     data = JSON.parse(await json.text());
   } catch (err) {
-    dom.errBox.textContent = `Projektdatei ungültig: ${err.message}`;
+    const reason = err instanceof SyntaxError ? 'Sie enthält keine lesbaren Projektdaten.' : err.message;
+    dom.errBox.textContent = `Projektdatei ungültig: ${reason}`;
     return false;
   }
   return applyProject(data, files, `Projekt „${file.name}“`);

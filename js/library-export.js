@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { FINISH_PRESETS, slugify } from './config.js';
 import { state, dom, getPrimaryPart } from './state.js';
 import { createZip, downloadBlob } from './archive.js';
-import { camera, dimFrameGroup, modelGroup, pivotGroup, renderer, scene } from './scene.js';
-import { slopeGridMesh, slopeMarkersGroup } from './ground.js';
+import { camera, modelGroup, pivotGroup, renderer, scene } from './scene.js';
+import { renderWithoutGuides } from './ground.js';
 import { rawLibrary } from './library.js';
 import { createSafeCanvasFromImage, loadTextureFromSource } from './materials.js';
 import { showProjectNotice } from './project.js';
@@ -109,12 +109,10 @@ function renderModelPreview() {
     .applyQuaternion(modelGroup.quaternion).add(sphere.center);
   previewCamera.lookAt(sphere.center);
 
-  const hidden = [dimFrameGroup, slopeGridMesh, slopeMarkersGroup].filter(object => object.visible);
   const { background } = scene;
-  hidden.forEach(object => { object.visible = false; });
   scene.background = null;
   renderer.setViewport(0, 0, side, side);
-  renderer.render(scene, previewCamera);
+  renderWithoutGuides(() => renderer.render(scene, previewCamera));
 
   const ratio = renderer.domElement.height / size.y;
   const pixels = Math.round(side * ratio);
@@ -125,7 +123,6 @@ function renderModelPreview() {
 
   renderer.setViewport(0, 0, size.x, size.y);
   scene.background = background;
-  hidden.forEach(object => { object.visible = true; });
   renderer.render(scene, camera);
   return canvas;
 }

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { getKeySummary } from './keys.js';
 import { FINISH_PRESETS, MAX_UNDO_STEPS, drawRoundedRect } from './config.js';
 import { state, getPrimaryPart } from './state.js';
-import { scene, renderer, getActiveLightingLabel } from './scene.js';
+import { scene, renderer, getActiveLightingLabel, requestRender } from './scene.js';
 import { getSlopeSummaryText } from './ground.js';
 import { setInscriptionPlaceMode, syncInscriptionFrame } from './inscription-editor.js';
 import { getDimensionSummaryCm, setDimFrameVisible } from './models.js';
@@ -154,6 +154,7 @@ export function toggleArLegend() {
 
 // Zeichnet die Infoleiste neu und merkt das Menü zum Neuzeichnen vor
 export function updateArHud() {
+  requestRender();
   invalidateArMenu();
   const ctx = hudCtx;
   const w = hudCanvas.width;

@@ -12,6 +12,7 @@ import {
   applyDesktopBackground,
   applyLightingPreset,
   setSunAzimuth,
+  isRenderDue,
   loadCustomHdri,
   handleResize,
   updateDesktopView
@@ -484,6 +485,7 @@ window.__viewerStarted = true;
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
+  if (!renderer.xr.isPresenting && !isRenderDue()) return;
 
   updateGrabTransform();
   updateSlopeVisuals();

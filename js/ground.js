@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { WORLD_Z_AXIS, clamp01 } from './config.js';
 import { state, dom } from './state.js';
-import { scene, shadowPlane, modelGroup, getModelWorldPosition, isModelOnlyView } from './scene.js';
+import { scene, shadowPlane, dimFrameGroup, modelGroup, getModelWorldPosition, isModelOnlyView } from './scene.js';
 import { updateArHud } from './hud.js';
 import { pushUndoSnapshot } from './project.js';
 import { syncInscriptionClipping } from './inscription.js';
@@ -258,4 +258,15 @@ export function recordSlopePoint(worldPos) {
   if (state.plumbLockEnabled) updateModelGroundPosition();
   syncSlopeUI();
   dom.statusLine.textContent = `Gefälle übernommen: ${state.slopeAngleDeg.toFixed(1).replace('.', ',')}° (${state.slopeGradePct.toFixed(1).replace('.', ',')} %)`;
+}
+
+// Bild für die Ausgabe zeichnen, ohne Maßrahmen und Gefälle-Hilfen
+export function renderWithoutGuides(render) {
+  const hidden = [dimFrameGroup, slopeGridMesh, slopeMarkersGroup].filter(object => object.visible);
+  hidden.forEach(object => { object.visible = false; });
+  try {
+    render();
+  } finally {
+    hidden.forEach(object => { object.visible = true; });
+  }
 }

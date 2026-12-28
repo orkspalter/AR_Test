@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { CM_TO_METERS, FINISH_PRESETS, MAX_SEPARATE_PARTS, drawRoundedRect } from './config.js';
 import { state, dom, getTargetParts, getPrimaryPart } from './state.js';
-import { scene, modelGroup, pivotGroup, dimFrameGroup, releaseModelGrab, setModelUpright } from './scene.js';
+import { scene, modelGroup, pivotGroup, dimFrameGroup, releaseModelGrab, requestRender, setModelUpright } from './scene.js';
 import { applyClippingStateToMaterials, updateModelGroundPosition, updateSlopeVisuals } from './ground.js';
 import { updateArHud } from './hud.js';
 import { TEXTURE_SLOTS, createBaseStoneMaterial, pruneTextureCache, updateMetricUVsForPart } from './materials.js';
@@ -137,6 +137,7 @@ export function updateDimensionFrame() {
 
 export function refreshPartEmissive() {
   if (state.highlightTimeout) return;
+  requestRender();
   state.modelParts.forEach((p, idx) => {
     if (idx === state.hoveredPartIndex) p.material.emissive.setHex(0x0c3d59);
     else p.material.emissive.setHex(0x000000);
@@ -144,6 +145,7 @@ export function refreshPartEmissive() {
 }
 
 export function flashSelectedParts() {
+  requestRender();
   if (state.highlightTimeout) clearTimeout(state.highlightTimeout);
   state.modelParts.forEach(p => p.material.emissive.setHex(0x000000));
 
@@ -438,7 +440,7 @@ export function splitStlIntoConnectedParts(geometry) {
     const mergedTris = [];
     for (let i = MAX_SEPARATE_PARTS; i < rawParts.length; i++) {
       rawParts[i].geometry.dispose();
-      mergedTris.push(...rawParts[i].triIndices);
+      for (const tri of rawParts[i].triIndices) mergedTris.push(tri); // push(...) scheitert an sehr vielen Werten
     }
     const merged = buildGeometryFromTriList(mergedTris);
     result.push({
@@ -536,7 +538,8 @@ function commitLoadedModel(nextRaw, file) {
   } catch (err) {
     state.loadedModelRaw = prevRaw;
     disposeLoadedModelRaw(nextRaw);
-    throw new Error('Modell konnte nicht aufgebaut werden: ' + (err?.message || String(err)));
+    console.warn('Modell nicht darstellbar:', err);
+    throw new Error('Das Modell kann nicht dargestellt werden. Bitte einfacher oder neu exportieren.');
   }
   state.currentModelFileName = file.name;
   state.currentModelFile = file;
@@ -557,22 +560,39 @@ function filterValidParts(partList) {
   });
 }
 
+// Fehler der Three.js-Lader sind englisch und für Nutzer nicht verständlich
+async function readWithLoader(read) {
+  try {
+    return await read();
+  } catch (err) {
+    console.warn('Modell nicht lesbar:', err);
+    const message = err?.message ?? '';
+    if (/failed to load buffer/i.test(message)) {
+      throw new Error('Die Datei verweist auf weitere Dateien. Bitte als GLB exportieren, dort ist alles in einer Datei.');
+    }
+    if (/draco|meshopt/i.test(message)) {
+      throw new Error('Die Datei ist komprimiert (Draco oder Meshopt). Bitte ohne Komprimierung exportieren.');
+    }
+    throw new Error('Die Datei ist beschädigt oder unvollständig. Bitte neu exportieren.');
+  }
+}
+
 async function parseModelFile(file, ext) {
   if (ext === 'stl') {
-    const stlGeom = stlLoader.parse(await file.arrayBuffer());
+    const stlGeom = await readWithLoader(async () => stlLoader.parse(await file.arrayBuffer()));
     if ((stlGeom?.attributes?.position?.count ?? 0) < 3) {
       stlGeom?.dispose?.();
-      throw new Error('Datei enthält keine gültige 3D-Geometrie.');
+      throw new Error('Die Datei enthält keine 3D-Flächen.');
     }
     return { type: 'stl', stlGeom };
   }
 
   const isGltf = ext !== 'obj';
-  const root = isGltf
+  const root = await readWithLoader(async () => (isGltf
     ? (await gltfLoader.parseAsync(await file.arrayBuffer(), '')).scene
-    : objLoader.parse(await file.text());
+    : objLoader.parse(await file.text())));
   const partList = filterValidParts(extractMeshesFromObject3D(root));
-  if (partList.length === 0) throw new Error('Keine gültigen 3D-Meshes in der Datei gefunden.');
+  if (partList.length === 0) throw new Error('Die Datei enthält keine 3D-Flächen.');
   return { type: 'scene', isGltf, partList };
 }
 

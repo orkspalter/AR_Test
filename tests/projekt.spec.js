@@ -115,7 +115,7 @@ test('Ungültige Projektdateien werden abgelehnt, der Stand bleibt', async ({ ap
   await app.loadProject(upload('leer.projekt.json', '{"a":1}'));
   await expect(page.locator('#errBox')).toHaveText('Projektdatei hat nicht das erwartete Format.');
   await app.loadProject(upload('kaputt.projekt.json', 'hallo'));
-  await expect(page.locator('#errBox')).toContainText('Projektdatei ungültig');
+  await expect(page.locator('#errBox')).toHaveText('Projektdatei ungültig: Sie enthält keine lesbaren Projektdaten.');
   expect((await app.project()).projectName).toBe('Bleibt');
 });
 

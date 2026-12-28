@@ -2,35 +2,26 @@
 <html lang="de">
 <head>
   <meta charset="utf-8">
+  <!-- Nur eigene Dateien. Der sha256-Wert gehört zur Import-Map unten und muss mit ihr geändert werden. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-mY+oHchBkAyVZhZcj7JsA33k3qJ6VLQdIN/Uak2+01Y='; img-src 'self' blob: data:; connect-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
   <meta name="author" content="Steinmetz Schele">
   <meta name="copyright" content="© Steinmetz Schele">
   <title>Steinmetz Schele - Grabsteinsimulator</title>
-  <link rel="icon" href="data:,">
+  <meta name="description" content="Grabsteine maßstäblich ansehen: am Bildschirm, im Foto der Grabstelle oder mit der AR-Brille. Von Steinmetz Schele, Grabmale und Natursteinarbeiten.">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="de_DE">
+  <meta property="og:title" content="Steinmetz Schele - Grabsteinsimulator">
+  <meta property="og:description" content="Grabsteine maßstäblich ansehen: am Bildschirm, im Foto der Grabstelle oder mit der AR-Brille.">
+  <meta property="og:url" content="https://orkspalter.github.io/AR_Test/">
+  <meta property="og:image" content="https://orkspalter.github.io/AR_Test/assets/icon-512.png">
+  <link rel="icon" type="image/png" href="./assets/icon-192.png">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="Schele AR">
-  <link rel="stylesheet" href="./styles.css?v=6">
-  <script>
-    // Vor dem ersten Zeichnen, damit der Dunkelmodus nicht hell aufblitzt (Umschalten: setTheme in js/menu.js)
-    try {
-      if (localStorage.getItem('arMenuTheme') === 'dark') document.documentElement.dataset.theme = 'dark';
-    } catch { /* Speicher gesperrt: heller Modus */ }
-
-    // Ansicht für PC oder Touch (Umschalten: js/layout.js)
-    {
-      const root = document.documentElement;
-      let preference = 'auto';
-      try {
-        const saved = localStorage.getItem('arLayout');
-        if (saved === 'touch' || saved === 'desktop') preference = saved;
-      } catch { /* Speicher gesperrt: automatisch */ }
-      const touch = preference === 'touch' || (preference === 'auto' && matchMedia('(pointer: coarse)').matches);
-      root.dataset.layoutPreference = preference;
-      root.dataset.layout = touch ? 'touch' : 'desktop';
-    }
-  </script>
+  <link rel="stylesheet" href="./styles.css?v=7">
+  <script src="./js/boot.js"></script>
   <script type="importmap">
     {
       "imports": {
@@ -44,6 +35,7 @@
   <div id="ui" role="region" aria-label="Steuerung für den AR/VR-Viewer">
     <!-- Kopfzeile (beide Modi) -->
     <header class="panel-header">
+      <h1 class="visually-hidden">Grabsteinsimulator von Steinmetz Schele</h1>
       <img class="logo logo-light" src="./assets/logo.png" alt="Steinmetz Schele" width="688" height="217">
       <img class="logo logo-dark" src="./assets/logo-dark.png" alt="Steinmetz Schele" width="1376" height="434">
       <div class="header-actions">
@@ -430,50 +422,6 @@
 
   <button type="button" id="xrButton" disabled>Prüfe WebXR...</button>
 
-  <script>
-    window.__viewerStarted = false;
-
-    window.addEventListener('error', (event) => {
-      if (window.__viewerStarted) return;
-      const errBox = document.getElementById('errBox');
-      if (!errBox || errBox.textContent) return;
-
-      if (event.message) {
-        errBox.textContent = 'Startfehler: ' + event.message;
-      } else if (event.target && event.target.tagName === 'SCRIPT') {
-        errBox.textContent = 'Startfehler: Skript konnte nicht geladen werden (' + (event.target.src || 'unbekannt') + ').';
-      }
-    }, true);
-
-    window.addEventListener('unhandledrejection', (event) => {
-      if (window.__viewerStarted) return;
-      const errBox = document.getElementById('errBox');
-      if (!errBox || errBox.textContent) return;
-
-      const reason = event.reason && event.reason.message
-        ? event.reason.message
-        : String(event.reason || 'Unbekannter Fehler');
-      errBox.textContent = 'Startfehler: ' + reason;
-    });
-
-    setTimeout(() => {
-      if (window.__viewerStarted) return;
-      const btn = document.getElementById('xrButton');
-      const errBox = document.getElementById('errBox');
-      const lib = document.getElementById('libraryContent');
-
-      if (btn && btn.textContent.trim() === 'Prüfe WebXR...') {
-        btn.textContent = 'Skript lädt nicht – Tab schließen & neu öffnen';
-      }
-      if (lib && lib.textContent.trim() === 'Lade Materialien…') {
-        lib.textContent = 'Materialien nicht geladen';
-      }
-      if (errBox && !errBox.textContent) {
-        errBox.textContent = 'Hinweis: main.js oder Three.js wurde nach 10 s nicht initialisiert (Netzwerk oder Browser-Konsole prüfen).';
-      }
-    }, 10000);
-  </script>
-
-  <script type="module" src="./js/main.js?v=8"></script>
+  <script type="module" src="./js/main.js?v=9"></script>
 </body>
 </html>

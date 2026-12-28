@@ -185,9 +185,17 @@ function isHandheldSession(session) {
   return state.xrMode === 'immersive-ar' && isTouchLayout();
 }
 
+// Eine halb gestartete Sitzung würde die Brille blockieren
+async function endFailedSession(session) {
+  const ended = new Promise(resolve => { session.addEventListener('end', resolve, { once: true }); });
+  session.end().catch(() => { /* schon beendet */ });
+  await withTimeout(ended, 1000).catch(() => { /* keine Rückmeldung der Brille */ });
+}
+
 export async function startXRSession() {
+  let session = null;
   try {
-    const session = await navigator.xr.requestSession(state.xrMode, {
+    session = await navigator.xr.requestSession(state.xrMode, {
       optionalFeatures: ['local-floor', 'bounded-floor']
     });
     if (state.xrMode === 'immersive-ar') {
@@ -217,7 +225,13 @@ export async function startXRSession() {
       }
     });
   } catch (err) {
-    dom.errBox.textContent = 'XR-Start fehlgeschlagen: ' + err.message;
+    console.warn('AR/VR-Start fehlgeschlagen:', err);
+    if (session) await endFailedSession(session);
+    endArPanel();
+    applyDesktopBackground();
+    handleResize();
+    // Zuletzt, weil Three.js beim Aufräumen eine eigene Fehlermeldung auslösen kann
+    dom.errBox.textContent = `AR/VR konnte nicht gestartet werden. Bitte Brille prüfen und erneut versuchen. (${err.message})`;
   }
 }
 

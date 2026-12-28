@@ -25,6 +25,7 @@ const FILES = [
   'assets/bearbeitung/gebuerstet-roughness.webp',
   'js/archive.js',
   'js/autosave.js',
+  'js/boot.js',
   'js/config.js',
   'js/fonts.js',
   'js/ground.js',

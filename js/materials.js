@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CM_TO_METERS, FINISH_PRESETS, RELIEF_TILE_METERS } from './config.js';
 import { state, dom, getPrimaryPart, getTargetParts } from './state.js';
-import { MAX_DATA_TEX, MAX_GPU_TEX, MAX_ANISO } from './scene.js';
+import { MAX_DATA_TEX, MAX_GPU_TEX, MAX_ANISO, requestRender } from './scene.js';
 import { isClippingActiveNow, groundClipPlane } from './ground.js';
 import { syncUIWithSelectedPart } from './models.js';
 import { pushUndoSnapshot } from './project.js';
@@ -40,6 +40,7 @@ function setTexture(material, slot, tex) {
   const oldTex = material[slot];
   material[slot] = tex;
   material.needsUpdate = true;
+  requestRender();
   if (oldTex !== tex) disposeTextureIfUnused(oldTex);
 }
 

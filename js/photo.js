@@ -5,7 +5,6 @@ import { downloadBlob } from './archive.js';
 import {
   camera,
   controls,
-  dimFrameGroup,
   handleResize,
   modelGroup,
   renderer,
@@ -14,7 +13,7 @@ import {
   updateDesktopView,
   updateSunLightPosition
 } from './scene.js';
-import { resetSlope, slopeGridMesh, slopeMarkersGroup, updateModelGroundPosition } from './ground.js';
+import { renderWithoutGuides, resetSlope, updateModelGroundPosition } from './ground.js';
 import { computeModelBox } from './models.js';
 import { getCurrentPage, onPageChange } from './pages.js';
 import { orderCorners, solvePhotoCamera } from './photo-camera.js';
@@ -530,8 +529,6 @@ function renderPhotoMontage() {
   const ctx = canvas.getContext('2d');
   ctx.drawImage(dom.photoImage, 0, 0);
 
-  const hidden = [dimFrameGroup, slopeGridMesh, slopeMarkersGroup].filter(object => object.visible);
-  hidden.forEach(object => { object.visible = false; });
   try {
     renderer.setPixelRatio(1);
     renderer.setSize(width, height, false);
@@ -539,10 +536,9 @@ function renderPhotoMontage() {
     camera.aspect = width / height;
     camera.clearViewOffset();
     camera.updateProjectionMatrix();
-    renderer.render(scene, camera);
+    renderWithoutGuides(() => renderer.render(scene, camera));
     ctx.drawImage(renderer.domElement, 0, 0, width, height);
   } finally {
-    hidden.forEach(object => { object.visible = true; });
     handleResize();
     renderer.render(scene, camera);
   }

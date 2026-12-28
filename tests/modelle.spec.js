@@ -35,7 +35,7 @@ test('Defekte Datei: Fehlermeldung, das bisherige Modell bleibt', async ({ app, 
   await app.loadModel(boxStl('stele.stl', 60, 90, 14));
   await app.expectModel('stele.stl');
   await app.loadModel({ name: 'kaputt.stl', mimeType: 'model/stl', buffer: Buffer.from('hallo') });
-  await expect(page.locator('#errBox')).not.toHaveText('');
+  await expect(page.locator('#errBox')).toHaveText('Modell „kaputt.stl“ konnte nicht geladen werden: Die Datei ist beschädigt oder unvollständig. Bitte neu exportieren.');
   await app.expectModel('stele.stl');
 });
 
@@ -70,4 +70,32 @@ test('Modellwechsel fragt auch bei geänderter Bearbeitung nach, bei reinem Lich
   await app.loadModel(boxStl('zweite.stl', 50, 80, 12));
   await app.expectModel('zweite.stl');
   expect(app.questions).toHaveLength(1);
+});
+
+test('GLTF mit ausgelagerten Daten: Hinweis auf GLB', async ({ app, page }) => {
+  const file = triangleGltf('extern.gltf', 0.6, 0.9);
+  const gltf = JSON.parse(file.buffer.toString());
+  gltf.buffers[0].uri = 'extern.bin';
+  await app.loadModel({ ...file, buffer: Buffer.from(JSON.stringify(gltf)) });
+  await expect(page.locator('#errBox')).toContainText('Bitte als GLB exportieren');
+});
+
+test('Sehr detailliertes STL mit über 10 Teilen lässt sich laden', async ({ app }) => {
+  // 11 große Platten und ein kleines, sehr feines Gitter
+  const triangles = [];
+  for (let i = 0; i < 11; i++) triangles.push([[i * 20, 0, 0], [i * 20 + 15, 0, 0], [i * 20, 15, 15]]);
+  const point = (x, y) => [300 + x * 0.02, y * 0.02, 0];
+  for (let x = 0; x < 300; x++) {
+    for (let y = 0; y < 300; y++) {
+      triangles.push([point(x, y), point(x + 1, y), point(x + 1, y + 1)], [point(x, y), point(x + 1, y + 1), point(x, y + 1)]);
+    }
+  }
+  const buffer = Buffer.alloc(84 + 50 * triangles.length);
+  buffer.writeUInt32LE(triangles.length, 80);
+  triangles.forEach((triangle, i) => triangle.flat().forEach((value, k) => buffer.writeFloatLE(value, 96 + 50 * i + 4 * k)));
+  await app.loadModel({ name: 'fein.stl', mimeType: 'model/stl', buffer });
+  await app.expectModel('fein.stl');
+  const parts = (await app.project()).variants[0].parts;
+  expect(parts).toHaveLength(11);
+  expect(parts.at(-1).name).toBe('Kleinteile / Schrift');
 });

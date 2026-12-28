@@ -38,6 +38,10 @@ test('Licht: eigene Umgebung', async ({ app, page }) => {
     () => page.locator('#hdrInput').setInputFiles({ name: 'himmel.hdr', mimeType: 'application/octet-stream', buffer }),
     data => data.settings.customHdrFileName === 'himmel.hdr');
   await expect(page.locator('#hdrStatus')).toHaveText('');
+
+  await page.locator('#hdrInput').setInputFiles({ name: 'kaputt.hdr', mimeType: 'application/octet-stream', buffer: Buffer.from('hallo') });
+  await expect(page.locator('#errBox')).toHaveText('HDRI „kaputt.hdr“ kann nicht gelesen werden. Bitte eine unbeschädigte Radiance-Datei (.hdr) wählen.');
+  expect(await app.undoSteps(), 'defekte Datei ist kein Schritt').toBe(0);
 });
 
 test('Material: Farbbild, Bearbeitung und Maserung', async ({ app, page }) => {

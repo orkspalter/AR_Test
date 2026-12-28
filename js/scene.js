@@ -236,6 +236,7 @@ export function updateSunLightPosition() {
 }
 
 export function applyDesktopBackground() {
+  requestRender();
   if (renderer.xr.isPresenting) return;
   if (!photoView && state.desktopSkyVisible && currentSkyPreviewTex && state.currentLightingKey !== 'custom_hdr') {
     scene.background = currentSkyPreviewTex;
@@ -302,16 +303,27 @@ export function applyLightingPreset(key) {
   if (state.modelParts.length > 0) updateArHud();
 }
 
+// Selbst zusammengesetzt statt mit loadAsync: Dort löst eine defekte Datei einen Fehler aus, der sich nicht abfangen lässt
+function createHdrTexture(buffer) {
+  const { data, width, height, type } = rgbeLoader.parse(buffer);
+  const tex = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, type);
+  tex.colorSpace = THREE.LinearSRGBColorSpace;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.flipY = true;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 // beforeApply läuft erst, wenn die Datei gelesen ist
 export async function loadCustomHdri(file, beforeApply) {
   const token = ++lightingToken;
   dom.errBox.textContent = '';
   dom.hdrStatus.textContent = `Lade ${file.name}...`;
 
-  const objUrl = URL.createObjectURL(file);
   let hdrTex = null;
   try {
-    hdrTex = await rgbeLoader.loadAsync(objUrl);
+    hdrTex = createHdrTexture(await file.arrayBuffer());
     if (token !== lightingToken) return;
     beforeApply?.();
     hdrTex.mapping = THREE.EquirectangularReflectionMapping;
@@ -333,10 +345,10 @@ export async function loadCustomHdri(file, beforeApply) {
   } catch (err) {
     if (token !== lightingToken) return;
     dom.hdrStatus.textContent = state.customHdrFileName ? `Aktiv: ${state.customHdrFileName}` : '';
-    dom.errBox.textContent = `HDRI konnte nicht geladen werden: ${file.name} (${err?.message || 'Lesefehler'})`;
+    console.warn('HDRI nicht lesbar:', err);
+    dom.errBox.textContent = `HDRI „${file.name}“ kann nicht gelesen werden. Bitte eine unbeschädigte Radiance-Datei (.hdr) wählen.`;
   } finally {
     hdrTex?.dispose();
-    URL.revokeObjectURL(objUrl);
   }
 }
 
@@ -357,6 +369,32 @@ export async function restoreLighting(saved) {
   }
   setSunAzimuth(saved.sunAzimuthDeg);
 }
+
+// ==========================================================================
+// Zeichnen nur bei Bedarf (schont Akku und Lüfter). In der Brille wird immer gezeichnet, siehe main.js.
+//
+// Nach jeder Bedienung und jedem requestRender() läuft das Zeichnen kurz weiter. Im Ruhezustand genügt ein
+// Bild pro Sekunde, so bleibt auch eine Änderung ohne requestRender() nicht unbemerkt.
+// ==========================================================================
+const RENDER_TAIL_MS = 500;
+const IDLE_RENDER_MS = 1000;
+let renderUntil = 0;
+let lastRender = -Infinity;
+
+export function requestRender() {
+  renderUntil = performance.now() + RENDER_TAIL_MS;
+}
+
+export function isRenderDue() {
+  const now = performance.now();
+  if (now > renderUntil && now - lastRender < IDLE_RENDER_MS) return false;
+  lastRender = now;
+  return true;
+}
+
+['pointerdown', 'pointerup', 'click', 'wheel', 'keydown', 'input', 'change']
+  .forEach(type => window.addEventListener(type, requestRender, { capture: true, passive: true }));
+window.addEventListener('pointermove', (e) => { if (e.buttons) requestRender(); }, { capture: true, passive: true });
 
 // Freier Bereich neben oder über dem Bedienfeld
 function getFreeArea() {
@@ -383,6 +421,7 @@ export function setPhotoView(apply) {
 
 // Verschiebt den Bildmittelpunkt in den freien Bereich
 export function updateDesktopView() {
+  requestRender();
   if (renderer.xr.isPresenting) return;
   const area = getFreeArea();
   if (photoView) {
