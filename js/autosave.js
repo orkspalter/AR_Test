@@ -146,6 +146,44 @@ function offerPreviousSession(session, librariesReady) {
 }
 
 // ==========================================================================
+// Neues Projekt
+// ==========================================================================
+// Sichert den aktuellen Stand sofort; true = er wird nach dem Neuladen zum Wiederherstellen angeboten
+async function secureCurrentState() {
+  while (saving) await new Promise(resolve => { setTimeout(resolve, 50); });
+  await save();
+  const { data, files } = collectProject();
+  return currentExists && lastSignature === getSignature(data, [...files].map(([file, name]) => ({ name, key: getFileKey(file) })));
+}
+
+export async function askForNewProject() {
+  if (dom.newProjectDialog.open) return;
+  if (isProjectLoading() || state.undoInProgress) {
+    dom.statusLine.textContent = 'Bitte warten, bis das Laden abgeschlossen ist.';
+    return;
+  }
+  if (!hasContent(collectProject().data) && state.undoStack.length === 0) {
+    window.location.reload();
+    return;
+  }
+  dom.newProjectBtn.disabled = true;
+  const secured = await secureCurrentState();
+  dom.newProjectBtn.disabled = false;
+  dom.newProjectDialogHint.textContent = secured
+    ? 'Der jetzige Stand lässt sich danach über „Wiederherstellen“ zurückholen. Dauerhaft behalten Sie ihn nur, wenn Sie das Projekt speichern.'
+    : 'Der jetzige Stand geht dabei verloren. Bitte vorher das Projekt speichern, wenn Sie ihn noch brauchen.';
+  dom.newProjectDialog.returnValue = '';
+  dom.newProjectDialog.showModal();
+}
+
+// Neu laden setzt wirklich alles zurück; der gesicherte Stand wird beim Start angeboten
+export function initNewProjectDialog() {
+  dom.newProjectDialog.addEventListener('close', () => {
+    if (dom.newProjectDialog.returnValue === 'new') window.location.reload();
+  });
+}
+
+// ==========================================================================
 // Start
 // ==========================================================================
 // Nur ein Tab sichert, sonst überschreiben sich zwei Tabs gegenseitig. Ein zweiter übernimmt, sobald der erste zu ist.

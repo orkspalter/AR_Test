@@ -97,6 +97,7 @@
             Laden
             <input type="file" id="loadProjectInput" accept=".zip,.json,application/zip,application/json">
           </label>
+          <button type="button" id="newProjectBtn" title="Setzt alles zurück und beginnt wieder mit dem Anfangswürfel">Neues Projekt</button>
           <span class="note note-line">Enthält Modell, Texturen, Inschriften, Schriften und alle Varianten.</span>
         </div>
         <p id="autosaveInfo" class="note" role="status"></p>
@@ -349,13 +350,28 @@
   <dialog id="saveDialog" aria-labelledby="saveDialogTitle" aria-describedby="saveDialogText">
     <form method="dialog">
       <h2 id="saveDialogTitle">Projekt speichern?</h2>
-      <div id="saveDialogText">
+      <div id="saveDialogText" class="dialog-text">
         <p>Die Projektdatei wird auf dieses Gerät heruntergeladen:</p>
         <p id="saveDialogFile"></p>
       </div>
       <div class="dialog-actions">
         <button value="cancel" autofocus>Abbrechen</button>
         <button value="save" class="active">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Rückfrage vor einem neuen Projekt -->
+  <dialog id="newProjectDialog" aria-labelledby="newProjectDialogTitle" aria-describedby="newProjectDialogText">
+    <form method="dialog">
+      <h2 id="newProjectDialogTitle">Neues Projekt beginnen?</h2>
+      <div id="newProjectDialogText" class="dialog-text">
+        <p>Modell, Material, Varianten, Inschriften, Aufstellung und Licht werden zurückgesetzt.</p>
+        <p id="newProjectDialogHint"></p>
+      </div>
+      <div class="dialog-actions">
+        <button value="cancel" autofocus>Abbrechen</button>
+        <button value="new" class="active">Neues Projekt</button>
       </div>
     </form>
   </dialog>

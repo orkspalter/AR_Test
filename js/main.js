@@ -85,7 +85,7 @@ import {
   syncInscriptionUI
 } from './inscription-editor.js';
 import { loadStoredFonts } from './fonts.js';
-import { initAutosave } from './autosave.js';
+import { askForNewProject, initAutosave, initNewProjectDialog } from './autosave.js';
 
 // ==========================================================================
 // 2. Hilfsfunktionen (Fehleranzeige, Datei-Uploads, Slider-Undo, UI-Sync)
@@ -187,7 +187,7 @@ const isTextEntry = (el) => {
 };
 
 window.addEventListener('keydown', (e) => {
-  if (e.repeat || dom.saveDialog.open) return;
+  if (e.repeat || document.querySelector('dialog[open]')) return;
   const key = typeof e.key === 'string' ? e.key.toLowerCase() : '';
 
   if (key === 'escape' && state.inscriptionPlaceMode) {
@@ -229,6 +229,8 @@ dom.projectNameInput.addEventListener('input', updateCustomerHeader);
 dom.projectNoteInput.addEventListener('input', updateCustomerHeader);
 dom.saveProjectBtn.addEventListener('click', askToSaveProject);
 initSaveDialog();
+dom.newProjectBtn.addEventListener('click', askForNewProject);
+initNewProjectDialog();
 bindFileInput(dom.loadProjectInput, (file) => {
   loadProjectFromFile(file).finally(syncInscriptionUI);
 });

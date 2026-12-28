@@ -515,7 +515,7 @@ textarea:focus-visible,
 }
 
 /* Rückfrage-Fenster: gleiche Farben wie die Tafel, daher auch im Dunkelmodus passend */
-#saveDialog {
+dialog {
   width: min(440px, calc(100vw - 28px));
   padding: 0;
   overflow: hidden;
@@ -526,11 +526,11 @@ textarea:focus-visible,
   line-height: 1.4;
 }
 
-#saveDialog::backdrop {
+dialog::backdrop {
   background: rgba(10, 14, 22, 0.55);
 }
 
-#saveDialog h2 {
+dialog h2 {
   margin: 0;
   padding: 14px 18px;
   border-bottom: 1px solid var(--border);
@@ -539,11 +539,11 @@ textarea:focus-visible,
   color: var(--accent);
 }
 
-#saveDialogText {
+.dialog-text {
   padding: 14px 18px 0;
 }
 
-#saveDialogText p {
+.dialog-text p {
   margin: 0 0 8px;
 }
 
