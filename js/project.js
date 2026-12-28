@@ -296,7 +296,26 @@ function serializePart(part, idx, addFile, libraryFiles) {
   };
 }
 
-export async function saveProjectFile() {
+function getProjectFileName() {
+  const baseName = dom.projectNameInput.value.trim() || state.currentModelFileName.replace(/\.[^.]+$/, '');
+  return `${slugify(baseName, 'naturstein-projekt')}.projekt.zip`;
+}
+
+// Rückfrage, damit nicht versehentlich gespeichert wird. Esc und Abbrechen speichern nicht.
+export function askToSaveProject() {
+  if (dom.saveDialog.open) return;
+  dom.saveDialogFile.textContent = getProjectFileName();
+  dom.saveDialog.returnValue = '';
+  dom.saveDialog.showModal();
+}
+
+export function initSaveDialog() {
+  dom.saveDialog.addEventListener('close', () => {
+    if (dom.saveDialog.returnValue === 'save') saveProjectFile();
+  });
+}
+
+async function saveProjectFile() {
   dom.errBox.textContent = '';
   try {
     await writeProjectArchive();
@@ -372,14 +391,13 @@ export function collectProject(libraryFiles = new Map()) {
 }
 
 async function writeProjectArchive() {
+  const fileName = getProjectFileName();
   const { data: projectData, files } = collectProject(await fetchLibraryTextures());
   const json = new Blob([JSON.stringify(projectData, null, 2)], { type: 'application/json' });
   const blob = await createZip([
     { name: PROJECT_JSON_NAME, blob: json },
     ...[...files].map(([file, name]) => ({ name, blob: file }))
   ]);
-  const baseName = projectData.projectName || state.currentModelFileName.replace(/\.[^.]+$/, '');
-  const fileName = `${slugify(baseName, 'naturstein-projekt')}.projekt.zip`;
   downloadBlob(blob, fileName);
 
   const sizeMb = (blob.size / 1024 / 1024).toFixed(1).replace('.', ',');

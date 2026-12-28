@@ -53,7 +53,8 @@ import {
   updateUndoButton,
   pushUndoSnapshot,
   undoLastAction,
-  saveProjectFile,
+  askToSaveProject,
+  initSaveDialog,
   loadProjectFromFile,
   setOnInscriptionUISyncCallback
 } from './project.js';
@@ -186,7 +187,7 @@ const isTextEntry = (el) => {
 };
 
 window.addEventListener('keydown', (e) => {
-  if (e.repeat) return;
+  if (e.repeat || dom.saveDialog.open) return;
   const key = typeof e.key === 'string' ? e.key.toLowerCase() : '';
 
   if (key === 'escape' && state.inscriptionPlaceMode) {
@@ -226,7 +227,8 @@ dom.customerModeBtn.addEventListener('click', () => {
 dom.exitCustomerBtn.addEventListener('click', () => setCustomerMode(false));
 dom.projectNameInput.addEventListener('input', updateCustomerHeader);
 dom.projectNoteInput.addEventListener('input', updateCustomerHeader);
-dom.saveProjectBtn.addEventListener('click', saveProjectFile);
+dom.saveProjectBtn.addEventListener('click', askToSaveProject);
+initSaveDialog();
 bindFileInput(dom.loadProjectInput, (file) => {
   loadProjectFromFile(file).finally(syncInscriptionUI);
 });

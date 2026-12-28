@@ -17,6 +17,8 @@ export const dom = Object.freeze({
   projectNameInput: document.getElementById('projectNameInput'),
   projectNoteInput: document.getElementById('projectNoteInput'),
   saveProjectBtn: document.getElementById('saveProjectBtn'),
+  saveDialog: document.getElementById('saveDialog'),
+  saveDialogFile: document.getElementById('saveDialogFile'),
   loadProjectInput: document.getElementById('loadProjectInput'),
   undoBtn: document.getElementById('undoBtn'),
   posFreeBtn: document.getElementById('posFreeBtn'),

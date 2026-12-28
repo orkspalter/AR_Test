@@ -345,6 +345,21 @@
     </footer>
   </div>
 
+  <!-- Rückfrage vor dem Speichern -->
+  <dialog id="saveDialog" aria-labelledby="saveDialogTitle" aria-describedby="saveDialogText">
+    <form method="dialog">
+      <h2 id="saveDialogTitle">Projekt speichern?</h2>
+      <div id="saveDialogText">
+        <p>Die Projektdatei wird auf dieses Gerät heruntergeladen:</p>
+        <p id="saveDialogFile"></p>
+      </div>
+      <div class="dialog-actions">
+        <button value="cancel" autofocus>Abbrechen</button>
+        <button value="save" class="active">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+
   <button type="button" id="xrButton" disabled>Prüfe WebXR...</button>
 
   <script>
@@ -391,6 +406,6 @@
     }, 10000);
   </script>
 
-  <script type="module" src="./js/main.js?v=7"></script>
+  <script type="module" src="./js/main.js?v=8"></script>
 </body>
 </html>
