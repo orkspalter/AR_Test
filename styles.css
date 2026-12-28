@@ -308,18 +308,20 @@ button,
 }
 
 button:hover:not(:disabled):not(.active),
-.fileBtn:hover {
+.fileBtn:hover:not(.active) {
   border-color: var(--accent);
   background: var(--hover);
 }
 
-button.active {
+button.active,
+.fileBtn.active {
   border-color: var(--brand);
   background: var(--brand);
   color: var(--onBrand);
 }
 
-button.active:hover:not(:disabled) {
+button.active:hover:not(:disabled),
+.fileBtn.active:hover {
   filter: brightness(1.12);
 }
 

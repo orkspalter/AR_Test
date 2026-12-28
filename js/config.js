@@ -133,13 +133,33 @@ export const LIGHTING_PRESETS = {
 
 // ==========================================================================
 // 3. Oberflächenbearbeitungs-Presets
+//
+// Jede Bearbeitung funktioniert allein mit der Farbtextur. relief = mitgelieferte Struktur für alle Steine,
+// eigene Maps eines Steins (part.finishMaps) ersetzen sie.
 // ==========================================================================
 export const FINISH_PRESETS = {
-  polished: { label: 'Poliert',   roughness: 0.18, clearcoat: 0.45, clearcoatRoughness: 0.14, normalStrength: 0.45 },
-  honed:    { label: 'Satiniert', roughness: 0.48, clearcoat: 0.08, clearcoatRoughness: 0.35, normalStrength: 0.85 },
-  rough:    { label: 'Spaltrau',  roughness: 0.88, clearcoat: 0.00, clearcoatRoughness: 1.00, normalStrength: 1.60 },
-  pbr:      { label: 'PBR 1:1',   roughness: 1.00, clearcoat: 0.00, clearcoatRoughness: 0.00, normalStrength: 1.00 }
+  polished: { label: 'Poliert',     roughness: 0.18, clearcoat: 0.45, brightness: 1.00 },
+  honed:    { label: 'Geschliffen', roughness: 0.55, clearcoat: 0.00, brightness: 1.10 },
+  flamed:   {
+    label: 'Geflammt', roughness: 0.92, clearcoat: 0.00, brightness: 1.20,
+    relief: { normalMap: './assets/bearbeitung/geflammt-normal.webp' }
+  },
+  brushed:  {
+    label: 'Gebürstet', roughness: 0.45, clearcoat: 0.00, brightness: 1.08,
+    relief: {
+      normalMap: './assets/bearbeitung/gebuerstet-normal.webp',
+      roughnessMap: './assets/bearbeitung/gebuerstet-roughness.webp'
+    }
+  }
 };
+export const RELIEF_TILE_METERS = 0.40; // Kantenlänge der mitgelieferten Strukturen, unabhängig von der Kachelgröße
+
+// Frühere Bearbeitungen in Projektdateien und steine.json. „pbr“ zeigte eigene Maps unverändert.
+export function readFinishKey(key, hasOwnRoughness = false) {
+  if (key === 'rough') return 'flamed';
+  if (key === 'pbr') return hasOwnRoughness ? 'polished' : 'honed';
+  return Object.hasOwn(FINISH_PRESETS, key) ? key : null;
+}
 
 export const finishKeys = Object.keys(FINISH_PRESETS);
 

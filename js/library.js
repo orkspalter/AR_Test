@@ -1,9 +1,11 @@
 import { state, dom, getPrimaryPart } from './state.js';
+import { FINISH_PRESETS, readFinishKey } from './config.js';
 import { invalidateArMenu } from './menu.js';
 import {
   applyFinishToParts,
   applyLibraryPreset,
-  applyLibraryPresetToParts
+  applyLibraryPresetToParts,
+  getStoneFiles
 } from './materials.js';
 import { loadModelFile, syncUIWithSelectedPart } from './models.js';
 
@@ -20,17 +22,33 @@ export const rawLibrary = { steine: null, modelle: null };
 function normalizeStone(raw, idx) {
   const color = raw.color || raw.colorMap;
   const name = raw.name || raw.titel;
+  const finish = readFinishKey(raw.finish || raw.bearbeitung, Boolean(raw.roughness || raw.roughnessMap));
   return {
     id: raw.id || color || name || `idx_${idx}`,
     name: name || `Material ${idx + 1}`,
     color,
-    normal: raw.normal || raw.normalMap,
-    roughness: raw.roughness || raw.roughnessMap,
+    maps: normalizeMaps(raw, finish),
     preview: raw.preview,
     tileCm: raw.tileCm || raw.kachelCm,
-    finish: raw.finish || raw.bearbeitung,
+    finish,
     wrap: raw.wrap
   };
+}
+
+// Ergebnis: { polished: { normalMap, roughnessMap }, … }. Ältere Einträge kennen nur einen Satz Maps,
+// er gehört zur eingetragenen Bearbeitung.
+function normalizeMaps(raw, finish) {
+  const legacy = { normal: raw.normal || raw.normalMap, roughness: raw.roughness || raw.roughnessMap };
+  const list = raw.maps && typeof raw.maps === 'object' ? raw.maps : { [finish ?? 'polished']: legacy };
+  const maps = {};
+  Object.entries(list).forEach(([key, own]) => {
+    if (!FINISH_PRESETS[key] || !(own?.normal || own?.roughness)) return;
+    maps[key] = {
+      ...(own.normal && { normalMap: own.normal }),
+      ...(own.roughness && { roughnessMap: own.roughness })
+    };
+  });
+  return maps;
 }
 
 function normalizeModel(raw, idx) {
@@ -153,7 +171,8 @@ async function keepStone(previous) {
   const token = ++state.materialLoadToken;
   await applyLibraryPresetToParts(previous.libraryIndex, state.modelParts, token);
   if (token !== state.materialLoadToken) return;
-  applyFinishToParts(previous.finishKey, state.modelParts);
+  await applyFinishToParts(previous.finishKey, state.modelParts);
+  if (token !== state.materialLoadToken) return;
   state.currentLibIndex = previous.libraryIndex;
   syncUIWithSelectedPart();
 }
@@ -197,7 +216,7 @@ export async function showLibraryModel(item) {
 // ==========================================================================
 let savingOffline = false;
 
-const getItemFiles = item => [item.color, item.normal, item.roughness, item.file, item.preview]
+const getItemFiles = item => [...(item.maps ? getStoneFiles(item) : []), item.file, item.preview]
   .filter(path => typeof path === 'string' && path)
   .map(path => new URL(path, document.baseURI).href)
   .filter(url => url.startsWith(location.origin));

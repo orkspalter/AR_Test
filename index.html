@@ -130,20 +130,11 @@
           <div id="libraryContent" class="tiles note">Lade Materialien…</div>
         </div>
         <div class="row expert-only" role="group" aria-labelledby="textureLabel">
-          <span class="label" id="textureLabel">Eigene Texturen</span>
-          <label class="fileBtn" title="Color-Map als PNG oder WebP laden">
-            Farbe
+          <span class="label" id="textureLabel">Eigene Farbe</span>
+          <label class="fileBtn" title="Farbtextur (Color-Map) als PNG oder WebP laden. Sie genügt für alle Bearbeitungen.">
+            Farbtextur laden
             <input type="file" id="texInput" accept=".png,.webp,image/png,image/webp">
           </label>
-          <label class="fileBtn" title="Normal-Map (OpenGL) als PNG oder WebP laden">
-            Normal (GL)
-            <input type="file" id="normalInput" accept=".png,.webp,image/png,image/webp">
-          </label>
-          <label class="fileBtn" title="Roughness-Map als PNG oder WebP laden">
-            Roughness
-            <input type="file" id="roughnessInput" accept=".png,.webp,image/png,image/webp">
-          </label>
-          <button type="button" id="clearRoughnessBtn" class="btn-icon" aria-label="Roughness-Map entfernen" title="Roughness-Map entfernen">×</button>
         </div>
         <div class="row expert-only" role="group" aria-labelledby="stoneExportLabel">
           <span class="label" id="stoneExportLabel">Exportieren</span>
@@ -152,9 +143,21 @@
         <div class="row" role="group" aria-labelledby="finishLabel">
           <span class="label" id="finishLabel">Bearbeitung</span>
           <button type="button" class="finishBtn active" data-finish="polished">Poliert</button>
-          <button type="button" class="finishBtn" data-finish="honed">Satiniert</button>
-          <button type="button" class="finishBtn" data-finish="rough">Spaltrau</button>
-          <button type="button" class="finishBtn" data-finish="pbr">PBR 1:1</button>
+          <button type="button" class="finishBtn" data-finish="honed">Geschliffen</button>
+          <button type="button" class="finishBtn" data-finish="flamed">Geflammt</button>
+          <button type="button" class="finishBtn" data-finish="brushed">Gebürstet</button>
+        </div>
+        <div class="row expert-only" role="group" aria-labelledby="finishMapsLabel">
+          <span class="label" id="finishMapsLabel">Eigene Maps für „Poliert“</span>
+          <label class="fileBtn" title="Optional: Normal-Map (OpenGL) als PNG oder WebP, gilt nur für die gewählte Bearbeitung">
+            Normal (GL)
+            <input type="file" id="normalInput" accept=".png,.webp,image/png,image/webp">
+          </label>
+          <label class="fileBtn" title="Optional: Roughness-Map als PNG oder WebP, gilt nur für die gewählte Bearbeitung">
+            Roughness
+            <input type="file" id="roughnessInput" accept=".png,.webp,image/png,image/webp">
+          </label>
+          <button type="button" id="clearFinishMapsBtn" class="btn-icon" aria-label="Eigene Maps dieser Bearbeitung entfernen" title="Eigene Maps dieser Bearbeitung entfernen">×</button>
         </div>
         <div class="row expert-only">
           <label class="label" for="tileSizeSlider">Kachelgröße</label>

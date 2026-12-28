@@ -18,9 +18,8 @@ export const MAX_VARIANTS = VARIANT_NAMES.length;
 const DELETE_CONFIRM_MS = 3000;
 
 const PART_KEYS = [
-  'material', 'textureSources', 'tileSizeMeters', 'uvRotationDeg', 'finishKey', 'wrapMode',
-  'libraryIndex', 'libraryKey', 'hasManualColor', 'hasManualNormal', 'hasManualRoughness',
-  'baseLabel', 'normalLabel', 'roughnessLabel', 'materialLabel'
+  'material', 'colorSource', 'finishMaps', 'tileSizeMeters', 'uvRotationDeg', 'finishKey', 'wrapMode',
+  'libraryIndex', 'libraryKey', 'hasManualColor', 'baseLabel'
 ];
 
 let deleteConfirmUntil = 0;
@@ -52,9 +51,10 @@ function clonePart(part) {
   material.clippingPlanes = [...part.material.clippingPlanes];
   material.emissive.setHex(0x000000);
   TEXTURE_SLOTS.forEach(slot => {
-    if (material[slot]) material[slot] = shareTexture(material[slot], part.wrapMode);
+    const tex = material[slot];
+    if (tex) material[slot] = shareTexture(tex, tex.wrapS);
   });
-  return { ...pickPart(part), material, textureSources: { ...part.textureSources } };
+  return { ...pickPart(part), material };
 }
 
 function disposeParts(parts) {

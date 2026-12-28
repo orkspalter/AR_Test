@@ -42,9 +42,8 @@ import {
   rotateUVGrain,
   updateTextureWrapping,
   applyManualColorFile,
-  applyManualNormalFile,
-  applyManualRoughnessFile,
-  clearRoughnessMap
+  applyManualFinishFile,
+  clearFinishMaps
 } from './materials.js';
 import {
   hideProjectNotice,
@@ -246,9 +245,9 @@ dom.posLockedBtn.addEventListener('click', () => setPositionLocked(true));
 // ==========================================================================
 bindFileInput(dom.modelInput, loadModelFile);
 bindFileInput(dom.texInput, applyManualColorFile);
-bindFileInput(dom.normalInput, applyManualNormalFile);
-bindFileInput(dom.roughnessInput, applyManualRoughnessFile);
-dom.clearRoughnessBtn.addEventListener('click', clearRoughnessMap);
+bindFileInput(dom.normalInput, file => applyManualFinishFile('normalMap', file));
+bindFileInput(dom.roughnessInput, file => applyManualFinishFile('roughnessMap', file));
+dom.clearFinishMapsBtn.addEventListener('click', clearFinishMaps);
 dom.exportStoneBtn.addEventListener('click', exportStone);
 dom.exportModelBtn.addEventListener('click', exportModel);
 dom.saveLibraryBtn.addEventListener('click', saveLibraryOffline);

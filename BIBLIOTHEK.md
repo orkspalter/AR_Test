@@ -8,7 +8,7 @@ Die Bibliothek besteht aus zwei Listen und zwei Ordnern im Repository:
 ## Neuen Eintrag anlegen
 
 1. Viewer am PC in Chrome oder Edge öffnen (Werkstattmodus).
-2. Stein: unter „Material“ eigene Texturen laden, Kachelgröße und Bearbeitung einstellen, dann „Material für die Bibliothek exportieren“.
+2. Stein: unter „Material“ bei „Eigene Farbe“ die Farbtextur laden, Kachelgröße und Bearbeitung einstellen, dann „Material für die Bibliothek exportieren“.
    Modell: unter „Projekt“ das Modell laden, dann unter „Modelle“ auf „Modell für die Bibliothek exportieren“.
 3. Das heruntergeladene ZIP entpacken.
 4. Auf GitHub im richtigen Branch „Add file“ → „Upload files“ wählen, den **Inhalt** des entpackten Ordners hineinziehen und speichern.
@@ -29,17 +29,30 @@ Ein Export mit gleichem Namen ersetzt den vorhandenen Eintrag.
       "id": "impala",
       "name": "Impala",
       "color": "./steine/impala/farbe.webp",
-      "normal": "./steine/impala/normal.webp",
-      "roughness": "./steine/impala/roughness.webp",
       "preview": "./steine/impala/vorschau.webp",
       "tileCm": 65,
-      "finish": "polished"
+      "finish": "polished",
+      "maps": {
+        "flamed": {
+          "normal": "./steine/impala/geflammt-normal.webp",
+          "roughness": "./steine/impala/geflammt-roughness.webp"
+        }
+      }
     }
   ]
 }
 ```
 
-`normal`, `roughness`, `preview`, `tileCm` und `finish` sind optional. Mögliche Bearbeitungen: `polished`, `honed`, `rough`, `pbr`.
+`preview`, `tileCm`, `finish` und `maps` sind optional. `finish` ist die Bearbeitung, mit der das Material zuerst erscheint:
+
+- `polished`: Poliert
+- `honed`: Geschliffen
+- `flamed`: Geflammt
+- `brushed`: Gebürstet
+
+Die Farbtextur genügt für alle vier Bearbeitungen, der Viewer bringt die Oberflächenstrukturen mit. Unter `maps` kann ein Material für einzelne Bearbeitungen eigene Normal- und Roughness-Maps haben, sie ersetzen dann die mitgelieferte Struktur.
+
+Ältere Einträge mit `normal` und `roughness` direkt am Material gelten weiter, die Maps gehören dann zur eingetragenen Bearbeitung. `rough` wird als Geflammt gelesen, `pbr` als Poliert (ohne Roughness-Map als Geschliffen).
 
 `modelle.json`
 

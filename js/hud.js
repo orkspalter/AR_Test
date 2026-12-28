@@ -197,7 +197,7 @@ export function updateArHud() {
   ctx.fillText(`Licht: ${lightStr}`, 735, 100);
 
   ctx.font = '23px sans-serif';
-  const shortMat = primary.materialLabel.length > 56 ? primary.materialLabel.slice(0, 53) + '...' : primary.materialLabel;
+  const shortMat = primary.baseLabel.length > 56 ? primary.baseLabel.slice(0, 53) + '...' : primary.baseLabel;
   ctx.fillText(`Material: ${shortMat}`, 30, 148);
   if (state.variants.length > 1) ctx.fillText(`Variante: ${state.activeVariant.name}`, 865, 148);
 

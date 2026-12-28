@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LIGHTING_PRESETS, FINISH_PRESETS, MAX_UNDO_STEPS, round4, slugify } from './config.js';
+import { LIGHTING_PRESETS, FINISH_PRESETS, MAX_UNDO_STEPS, readFinishKey, round4, slugify } from './config.js';
 import { state, dom } from './state.js';
 import { refreshPages } from './pages.js';
 import { createZip, downloadBlob, isZipFile, readZip } from './archive.js';
@@ -29,11 +29,13 @@ import {
   loadModelFile
 } from './models.js';
 import {
-  TEXTURE_SLOTS,
-  assignTexture,
+  DATA_SLOTS,
+  getPartSources,
+  getStoneFiles,
+  setColorTexture,
+  setPartWrapMode,
   loadTextureFromSource,
   resetPartMaterial,
-  updateMaterialLabel,
   updateMetricUVsForPart,
   applyFinishToParts,
   findLibraryIndexForSavedPart,
@@ -121,12 +123,9 @@ function captureSnapshot(label) {
       libraryIndex: p.libraryIndex,
       libraryKey: p.libraryKey,
       hasManualColor: p.hasManualColor,
-      hasManualNormal: p.hasManualNormal,
-      hasManualRoughness: p.hasManualRoughness,
-      textureSources: { ...p.textureSources },
+      colorSource: p.colorSource,
+      finishMaps: p.finishMaps,
       baseLabel: p.baseLabel,
-      normalLabel: p.normalLabel,
-      roughnessLabel: p.roughnessLabel,
       tileSizeMeters: p.tileSizeMeters,
       uvRotationDeg: p.uvRotationDeg,
       finishKey: p.finishKey,
@@ -148,19 +147,11 @@ export function clearUndoHistory() {
   updateUndoButton();
 }
 
-async function restorePartTextures(part, sp, token) {
-  const slots = TEXTURE_SLOTS.filter(slot => part.textureSources[slot] !== sp.textureSources[slot]);
-  const results = await Promise.allSettled(slots.map(slot => (
-    sp.textureSources[slot] ? loadTextureFromSource(sp.textureSources[slot], slot, sp.wrapMode) : null
-  )));
-
-  const failed = results.find(r => r.status === 'rejected');
-  if (failed || token !== state.materialLoadToken) {
-    results.forEach(r => r.value?.tex.dispose());
-    if (failed && token === state.materialLoadToken) throw failed.reason;
-    return;
-  }
-  slots.forEach((slot, i) => assignTexture(part, slot, results[i].value?.tex ?? null, sp.textureSources[slot]));
+async function restoreColorTexture(part, { colorSource, wrapMode }, token) {
+  if (part.colorSource === colorSource) return;
+  const loaded = colorSource ? await loadTextureFromSource(colorSource, 'map', wrapMode) : null;
+  if (token !== state.materialLoadToken) loaded?.tex.dispose();
+  else setColorTexture(part, loaded?.tex ?? null, colorSource);
 }
 
 export async function undoLastAction() {
@@ -202,33 +193,19 @@ export async function undoLastAction() {
       const part = state.modelParts[i];
       const sp = snap.parts[i];
 
-      await restorePartTextures(part, sp, myToken);
+      await restoreColorTexture(part, sp, myToken);
       if (myToken !== state.materialLoadToken) break;
 
       part.libraryIndex = sp.libraryIndex;
       part.libraryKey = sp.libraryKey;
       part.hasManualColor = sp.hasManualColor;
-      part.hasManualNormal = sp.hasManualNormal;
-      part.hasManualRoughness = sp.hasManualRoughness;
+      part.finishMaps = sp.finishMaps;
       part.baseLabel = sp.baseLabel;
-      part.normalLabel = sp.normalLabel;
-      part.roughnessLabel = sp.roughnessLabel;
-      updateMaterialLabel(part);
-
-      part.wrapMode = sp.wrapMode;
-      [part.material.map, part.material.normalMap, part.material.roughnessMap].forEach(tex => {
-        if (tex) {
-          tex.wrapS = sp.wrapMode;
-          tex.wrapT = sp.wrapMode;
-          tex.needsUpdate = true;
-        }
-      });
+      setPartWrapMode(part, sp.wrapMode);
       part.tileSizeMeters = sp.tileSizeMeters;
       part.uvRotationDeg = sp.uvRotationDeg;
       updateMetricUVsForPart(part);
-      if (sp.finishKey && FINISH_PRESETS[sp.finishKey]) {
-        applyFinishToParts(sp.finishKey, [part]);
-      }
+      await applyFinishToParts(sp.finishKey, [part]);
     }
 
     if (myToken !== state.materialLoadToken) return;
@@ -255,7 +232,7 @@ export async function undoLastAction() {
 // an der Bibliothek vollständig bleibt. Liefert Map: Pfad -> Datei
 async function fetchLibraryTextures() {
   const parts = state.variants.flatMap(getVariantParts);
-  const paths = new Set(parts.flatMap(part => Object.values(part.textureSources))
+  const paths = new Set(parts.flatMap(getPartSources)
     .filter(source => typeof source === 'string'));
   const files = new Map();
   await Promise.all([...paths].map(async path => {
@@ -269,29 +246,28 @@ async function fetchLibraryTextures() {
 
 // Vollständige Materialbeschreibung eines Bauteils; addFile nimmt Bilddateien ins Archiv auf
 function serializePart(part, idx, addFile, libraryFiles) {
-  const textures = Object.fromEntries(TEXTURE_SLOTS.map(slot => {
-    const source = part.textureSources[slot];
-    if (!source) return [slot, null];
-    if (source instanceof Blob) return [slot, { file: addFile('texturen', source) }];
+  const serializeSource = source => {
+    if (!source) return null;
+    if (source instanceof Blob) return { file: addFile('texturen', source) };
     const file = libraryFiles.get(source);
-    return [slot, { path: source, file: file ? addFile('texturen', file) : null }];
-  }));
+    return { path: source, file: file ? addFile('texturen', file) : null };
+  };
+  const finishMaps = Object.fromEntries(Object.entries(part.finishMaps).map(([key, maps]) => [
+    key, Object.fromEntries(Object.entries(maps).map(([slot, source]) => [slot, serializeSource(source)]))
+  ]));
   return {
     index: idx,
     name: state.modelParts[idx].name,
     libraryIndex: part.libraryIndex,
     libraryKey: part.libraryKey,
     hasManualColor: part.hasManualColor,
-    hasManualNormal: part.hasManualNormal,
-    hasManualRoughness: part.hasManualRoughness,
     baseLabel: part.baseLabel,
-    normalLabel: part.normalLabel,
-    roughnessLabel: part.roughnessLabel,
     tileSizeMeters: round4(part.tileSizeMeters),
     uvRotationDeg: part.uvRotationDeg,
     finishKey: part.finishKey,
     wrapMode: part.wrapMode === THREE.MirroredRepeatWrapping ? 'mirror' : 'repeat',
-    textures
+    textures: { map: serializeSource(part.colorSource) },
+    finishMaps
   };
 }
 
@@ -335,7 +311,7 @@ export function collectProject(libraryFiles = new Map()) {
   const { position, rotation } = getModelWorldTransform();
   const data = {
     format: 'naturstein-ar-projekt',
-    version: 3,
+    version: 4,
     savedAt: new Date().toISOString(),
     projectName: dom.projectNameInput.value.trim(),
     customerNote: dom.projectNoteInput.value.trim(),
@@ -420,14 +396,7 @@ function parseSlopeState(raw) {
 
 const PROJECT_JSON_NAME = 'projekt.json';
 
-// [Textur, Bezeichnung, Merker „manuell geladen“, Beschriftung]
-const SAVED_TEXTURES = [
-  ['map', 'Color-Map', 'hasManualColor', 'baseLabel'],
-  ['normalMap', 'Normal-Map', 'hasManualNormal', 'normalLabel'],
-  ['roughnessMap', 'Roughness-Map', 'hasManualRoughness', 'roughnessLabel']
-];
-
-// Version 3 kennt Varianten, ältere Dateien nur eine Bauteilliste
+// Ab Version 3 gibt es Varianten, ältere Dateien nur eine Bauteilliste
 function readSavedVariants(data) {
   if (!data || typeof data !== 'object') return null;
   const list = Array.isArray(data.variants) ? data.variants : [{ name: 'A', parts: data.parts }];
@@ -435,9 +404,33 @@ function readSavedVariants(data) {
   return isValid ? list.slice(0, MAX_VARIANTS) : null;
 }
 
+const readSavedFinishKey = ({ finishKey, textures, hasManualRoughness }) =>
+  readFinishKey(finishKey, Boolean(textures?.roughnessMap || hasManualRoughness));
+
+// Bis Version 3 gab es nur einen Satz Maps, er gehört zur gespeicherten Bearbeitung.
+// Noch ältere Dateien enthalten keine Texturen: null, es gelten die Maps aus der Bibliothek.
+function readSavedFinishMaps({ finishMaps, textures }, finishKey) {
+  if (finishMaps && typeof finishMaps === 'object') return finishMaps;
+  if (!textures) return null;
+  return { [finishKey]: { normalMap: textures.normalMap, roughnessMap: textures.roughnessMap } };
+}
+
+// Mitgespeicherte Dateien gehen vor, damit das Projekt auch ohne Internet vollständig ist
+async function openFinishMaps(savedMaps, openFile) {
+  const finishMaps = {};
+  for (const finishKey of Object.keys(FINISH_PRESETS)) {
+    for (const slot of DATA_SLOTS) {
+      const saved = savedMaps[finishKey]?.[slot];
+      const source = await openFile(saved?.file) ?? (isLibraryTexture(saved?.path) ? saved.path : null);
+      if (source) finishMaps[finishKey] = { ...finishMaps[finishKey], [slot]: source };
+    }
+  }
+  return finishMaps;
+}
+
 // Pfade aus Projektdateien nur laden, wenn sie zur eigenen Steinbibliothek gehören
 function isLibraryTexture(path) {
-  return typeof path === 'string' && state.stoneLibrary.some(item => Object.values(item).includes(path));
+  return typeof path === 'string' && state.stoneLibrary.some(item => getStoneFiles(item).includes(path));
 }
 
 // Überträgt gespeicherte Bauteile auf die aktive Variante. Liefert die Zahl der nicht zugeordneten
@@ -483,48 +476,38 @@ async function applySavedParts(savedParts, openFile, warnings) {
       }
     }
 
-    for (const [slot, title, flag, label] of SAVED_TEXTURES) {
-      const saved = savedPart.textures?.[slot];
-      const isManual = Boolean(savedPart[flag]);
-      if (savedPart.textures && !saved && targetPart.textureSources[slot]) assignTexture(targetPart, slot, null, null);
-
-      const isLoaded = saved?.path && saved.path === targetPart.textureSources[slot];
-      const source = isLoaded ? null : await openFile(saved?.file) ?? (isLibraryTexture(saved?.path) ? saved.path : null);
-      if (myToken !== state.materialLoadToken) return null;
-      if (source) {
-        try {
-          const { tex } = await loadTextureFromSource(source, slot, targetPart.wrapMode);
-          if (myToken !== state.materialLoadToken) {
-            tex.dispose();
-            return null;
-          }
-          assignTexture(targetPart, slot, tex, source);
-        } catch (err) {
-          if (myToken !== state.materialLoadToken) return null;
-          warnings.push(`${title} für „${targetPart.name}“ konnte nicht geladen werden (${err.message}).`);
+    const savedColor = savedPart.textures?.map;
+    if (savedPart.textures && !savedColor && targetPart.colorSource) setColorTexture(targetPart, null, null);
+    const isLoaded = savedColor?.path && savedColor.path === targetPart.colorSource;
+    const source = isLoaded ? null : await openFile(savedColor?.file) ?? (isLibraryTexture(savedColor?.path) ? savedColor.path : null);
+    if (myToken !== state.materialLoadToken) return null;
+    if (source) {
+      try {
+        const { tex } = await loadTextureFromSource(source, 'map', targetPart.wrapMode);
+        if (myToken !== state.materialLoadToken) {
+          tex.dispose();
+          return null;
         }
-      }
-
-      const isRestored = targetPart.textureSources[slot] !== null;
-      if (isManual && !isRestored) {
-        warnings.push(`Manuelle ${title} für „${targetPart.name}“ (${savedPart[label] || 'unbekannt'}) bitte erneut laden.`);
-      } else if (savedPart.textures) {
-        targetPart[flag] = isManual;
-        if (isRestored && typeof savedPart[label] === 'string') targetPart[label] = savedPart[label];
-        else if (slot !== 'map') targetPart[label] = '';
+        setColorTexture(targetPart, tex, source);
+      } catch (err) {
+        if (myToken !== state.materialLoadToken) return null;
+        warnings.push(`Color-Map für „${targetPart.name}“ konnte nicht geladen werden (${err.message}).`);
       }
     }
-    updateMaterialLabel(targetPart);
+
+    const isManual = Boolean(savedPart.hasManualColor);
+    if (isManual && !targetPart.colorSource) {
+      warnings.push(`Manuelle Color-Map für „${targetPart.name}“ (${savedPart.baseLabel || 'unbekannt'}) bitte erneut laden.`);
+    } else if (savedPart.textures) {
+      targetPart.hasManualColor = isManual;
+      if (targetPart.colorSource && typeof savedPart.baseLabel === 'string') targetPart.baseLabel = savedPart.baseLabel;
+    }
+    if (!savedPart.textures && (savedPart.hasManualNormal || savedPart.hasManualRoughness)) {
+      warnings.push(`Eigene Normal- oder Roughness-Map für „${targetPart.name}“ bitte erneut laden.`);
+    }
 
     const wrapMode = savedPart.wrapMode === 'mirror' ? THREE.MirroredRepeatWrapping : THREE.RepeatWrapping;
-    targetPart.wrapMode = wrapMode;
-    [targetPart.material.map, targetPart.material.normalMap, targetPart.material.roughnessMap].forEach(tex => {
-      if (tex) {
-        tex.wrapS = wrapMode;
-        tex.wrapT = wrapMode;
-        tex.needsUpdate = true;
-      }
-    });
+    setPartWrapMode(targetPart, wrapMode);
 
     if (typeof savedPart.tileSizeMeters === 'number') {
       targetPart.tileSizeMeters = Math.min(2.00, Math.max(0.10, savedPart.tileSizeMeters));
@@ -534,9 +517,16 @@ async function applySavedParts(savedParts, openFile, warnings) {
     }
     updateMetricUVsForPart(targetPart);
 
-    if (savedPart.finishKey && FINISH_PRESETS[savedPart.finishKey]) {
-      applyFinishToParts(savedPart.finishKey, [targetPart]);
+    const finishKey = readSavedFinishKey(savedPart) ?? targetPart.finishKey;
+    const savedMaps = readSavedFinishMaps(savedPart, finishKey);
+    if (savedMaps) targetPart.finishMaps = await openFinishMaps(savedMaps, openFile);
+    if (myToken !== state.materialLoadToken) return null;
+    try {
+      await applyFinishToParts(finishKey, [targetPart]);
+    } catch (err) {
+      warnings.push(`Oberfläche „${FINISH_PRESETS[finishKey].label}“ für „${targetPart.name}“ konnte nicht vollständig geladen werden (${err.message}).`);
     }
+    if (myToken !== state.materialLoadToken) return null;
   }
   return unmatchedParts;
 }

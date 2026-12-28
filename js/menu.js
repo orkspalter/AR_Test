@@ -346,7 +346,7 @@ function drawStonePage() {
     symbols: ['‹', '›'], enabled: partCount > 1, repeat: false
   });
 
-  drawStepper(1, 'Material', primary.materialLabel, 'material', step => {
+  drawStepper(1, 'Material', primary.baseLabel, 'material', step => {
     // Vor der ersten Auswahl (-1) führt „zurück“ zum letzten Stein
     applyLibraryPreset((step < 0 ? Math.max(0, state.currentLibIndex) : state.currentLibIndex) + step);
   }, {

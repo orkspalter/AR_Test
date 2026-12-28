@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { slugify } from './config.js';
+import { FINISH_PRESETS, slugify } from './config.js';
 import { state, dom, getPrimaryPart } from './state.js';
 import { createZip, downloadBlob } from './archive.js';
 import { camera, dimFrameGroup, modelGroup, pivotGroup, renderer, scene } from './scene.js';
 import { slopeGridMesh, slopeMarkersGroup } from './ground.js';
 import { rawLibrary } from './library.js';
-import { createSafeCanvasFromImage } from './materials.js';
+import { createSafeCanvasFromImage, loadTextureFromSource } from './materials.js';
 import { showProjectNotice } from './project.js';
 
 // ==========================================================================
@@ -68,8 +68,8 @@ async function runExport(key, exporter) {
 export function exportStone() {
   return runExport('steine', async () => {
     const part = getPrimaryPart();
-    const { map, normalMap, roughnessMap } = part.material;
-    if (!map) throw new Error('Bitte zuerst unter „Eigene Texturen“ eine Farbtextur laden.');
+    const { map } = part.material;
+    if (!map) throw new Error('Bitte zuerst unter „Eigene Farbe“ eine Farbtextur laden.');
     const name = askName('Material', part.baseLabel.replace(/ \(\d+×\d+\)$/, '').replace(/\.[^.]+$/, ''));
     if (!name) return;
 
@@ -80,13 +80,16 @@ export function exportStone() {
       { name: `${folder}/vorschau.webp`, blob: await toWebp(map.image, PREVIEW_PX, COLOR_QUALITY) }
     ];
     const entry = { id, name, color: `./${folder}/farbe.webp`, preview: `./${folder}/vorschau.webp` };
-    if (normalMap) {
-      files.push({ name: `${folder}/normal.webp`, blob: await toWebp(normalMap.image, TEXTURE_PX, DATA_QUALITY) });
-      entry.normal = `./${folder}/normal.webp`;
-    }
-    if (roughnessMap) {
-      files.push({ name: `${folder}/roughness.webp`, blob: await toWebp(roughnessMap.image, TEXTURE_PX, DATA_QUALITY) });
-      entry.roughness = `./${folder}/roughness.webp`;
+    // Eigene Maps je Bearbeitung. Ohne eigene Maps nimmt der Viewer seine mitgelieferten Strukturen.
+    for (const [finishKey, own] of Object.entries(part.finishMaps)) {
+      for (const [slot, name] of [['normalMap', 'normal'], ['roughnessMap', 'roughness']]) {
+        if (!own[slot]) continue;
+        const { tex } = await loadTextureFromSource(own[slot], slot, THREE.RepeatWrapping);
+        const file = `${folder}/${slugify(FINISH_PRESETS[finishKey].label)}-${name}.webp`;
+        files.push({ name: file, blob: await toWebp(tex.image, TEXTURE_PX, DATA_QUALITY) });
+        entry.maps ??= {};
+        entry.maps[finishKey] = { ...entry.maps[finishKey], [name]: `./${file}` };
+      }
     }
     entry.tileCm = Math.round(part.tileSizeMeters * 100);
     entry.finish = part.finishKey;

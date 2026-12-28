@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
-import { CM_TO_METERS, MAX_SEPARATE_PARTS, drawRoundedRect } from './config.js';
+import { CM_TO_METERS, FINISH_PRESETS, MAX_SEPARATE_PARTS, drawRoundedRect } from './config.js';
 import { state, dom, getTargetParts, getPrimaryPart } from './state.js';
 import { scene, modelGroup, pivotGroup, dimFrameGroup, releaseModelGrab, setModelUpright } from './scene.js';
 import { applyClippingStateToMaterials, updateModelGroundPosition, updateSlopeVisuals } from './ground.js';
 import { updateArHud } from './hud.js';
-import { createBaseStoneMaterial, pruneTextureCache, updateMetricUVsForPart } from './materials.js';
+import { TEXTURE_SLOTS, createBaseStoneMaterial, pruneTextureCache, updateMetricUVsForPart } from './materials.js';
 import { syncModelLibrary } from './library.js';
 import { renderVariantButtons, resetVariants } from './variants.js';
 import { clearUndoHistory } from './project.js';
@@ -199,6 +199,12 @@ export function syncUIWithSelectedPart() {
     btn.classList.toggle('active', btn.dataset.finish === primary.finishKey);
   });
 
+  const ownMaps = primary.finishMaps[primary.finishKey];
+  dom.finishMapsLabel.textContent = `Eigene Maps für „${FINISH_PRESETS[primary.finishKey].label}“`;
+  dom.normalInput.parentElement.classList.toggle('active', Boolean(ownMaps?.normalMap));
+  dom.roughnessInput.parentElement.classList.toggle('active', Boolean(ownMaps?.roughnessMap));
+  dom.clearFinishMapsBtn.disabled = !ownMaps;
+
   document.querySelectorAll('.libBtn').forEach((btn, i) => {
     btn.classList.toggle('active', primary.libraryIndex === i);
   });
@@ -207,7 +213,7 @@ export function syncUIWithSelectedPart() {
   dom.wrapMirror.classList.toggle('active', primary.wrapMode === THREE.MirroredRepeatWrapping);
 
   const scopeName = state.selectedPartIndex === -1 ? 'Alle Bauteile' : primary.name;
-  const materialText = primary.materialLabel === 'Standard-Oberfläche' ? 'noch kein Material gewählt' : primary.materialLabel;
+  const materialText = primary.baseLabel === 'Standard-Oberfläche' ? 'noch kein Material gewählt' : primary.baseLabel;
   dom.statusLine.textContent = `Ausgewählt: ${scopeName} – ${materialText}`;
 
   renderVariantButtons();
@@ -291,9 +297,7 @@ export function setPartsFromGeometries(partSpecs) {
   state.modelParts.forEach(p => {
     if (p.mesh.geometry) p.mesh.geometry.dispose();
     if (p.material) {
-      if (p.material.map) uniqueTextures.add(p.material.map);
-      if (p.material.normalMap) uniqueTextures.add(p.material.normalMap);
-      if (p.material.roughnessMap) uniqueTextures.add(p.material.roughnessMap);
+      TEXTURE_SLOTS.forEach(slot => { if (p.material[slot]) uniqueTextures.add(p.material[slot]); });
       p.material.dispose();
     }
   });
@@ -323,13 +327,9 @@ export function setPartsFromGeometries(partSpecs) {
       libraryIndex: -1,
       libraryKey: '',
       hasManualColor: false,
-      hasManualNormal: false,
-      hasManualRoughness: false,
-      textureSources: { map: null, normalMap: null, roughnessMap: null },
-      baseLabel: 'Standard-Oberfläche',
-      normalLabel: '',
-      roughnessLabel: '',
-      materialLabel: 'Standard-Oberfläche'
+      colorSource: null,
+      finishMaps: {}, // eigene Maps je Bearbeitung: { polished: { normalMap, roughnessMap }, … }
+      baseLabel: 'Standard-Oberfläche'
     };
     updateMetricUVsForPart(partObj);
     state.modelParts.push(partObj);
