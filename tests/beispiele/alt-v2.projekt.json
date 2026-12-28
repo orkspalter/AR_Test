@@ -1,0 +1,110 @@
+{
+  "format": "naturstein-ar-projekt",
+  "version": 2,
+  "savedAt": "2026-12-28T18:49:38.329Z",
+  "projectName": "Altprojekt v2",
+  "customerNote": "Notiz v2",
+  "modelInfo": {
+    "fileName": "stele_cm.stl",
+    "type": "stl",
+    "cadZUp": true,
+    "dimensionsCm": {
+      "x": 60,
+      "y": 90,
+      "z": 14
+    }
+  },
+  "transform": {
+    "modelPosition": [
+      0,
+      -0.08,
+      -1.2
+    ],
+    "modelRotation": [
+      0,
+      0,
+      0
+    ],
+    "sinkDepthMeters": 0.08,
+    "groundClipEnabled": true,
+    "slopeState": {
+      "active": false,
+      "normal": [
+        0,
+        1,
+        0
+      ],
+      "anchor": [
+        0,
+        0,
+        0
+      ],
+      "angleDeg": 0,
+      "gradePct": 0,
+      "points": []
+    }
+  },
+  "settings": {
+    "lightingPreset": "sunny",
+    "customHdrFileName": "",
+    "sunAzimuthDeg": 120,
+    "desktopSkyVisible": false,
+    "dimFrameVisible": true,
+    "plumbLockEnabled": true,
+    "positionLocked": false,
+    "arLegendVisible": false,
+    "customerMode": false,
+    "vrKeyHex": "#00ff00",
+    "selectedPartIndex": 0
+  },
+  "parts": [
+    {
+      "index": 0,
+      "name": "Gesamtmodell",
+      "libraryIndex": -1,
+      "libraryKey": "",
+      "hasManualColor": false,
+      "hasManualNormal": false,
+      "hasManualRoughness": false,
+      "baseLabel": "Standard-Oberfläche",
+      "normalLabel": "",
+      "roughnessLabel": "",
+      "tileSizeMeters": 0.4,
+      "uvRotationDeg": 45,
+      "finishKey": "rough",
+      "wrapMode": "repeat"
+    }
+  ],
+  "inscriptions": {
+    "items": [
+      {
+        "id": "ins_437189ba-8157-420a-8a02-522600d02e13",
+        "type": "text",
+        "partIndex": 0,
+        "partName": "Gesamtmodell",
+        "localPos": [
+          0,
+          18,
+          7.0005
+        ],
+        "localQuat": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "widthCm": 32,
+        "heightCm": 18,
+        "depthCm": 6,
+        "rollDeg": 0,
+        "text": "Unvergessen",
+        "fontFamily": "Georgia, serif",
+        "align": "center",
+        "styleKey": "gold",
+        "engraved": true,
+        "assetId": null
+      }
+    ],
+    "assets": {}
+  }
+}
