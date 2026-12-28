@@ -22,7 +22,7 @@ function normalizeStone(raw, idx) {
   const name = raw.name || raw.titel;
   return {
     id: raw.id || color || name || `idx_${idx}`,
-    name: name || `Stein ${idx + 1}`,
+    name: name || `Material ${idx + 1}`,
     color,
     normal: raw.normal || raw.normalMap,
     roughness: raw.roughness || raw.roughnessMap,
@@ -227,7 +227,7 @@ export async function refreshOfflineStatus() {
   else {
     const usage = (await navigator.storage?.estimate?.())?.usage ?? 0;
     const usedMb = Math.round(usage / 1024 / 1024);
-    dom.libraryOfflineInfo.textContent = `${saved} von ${files.size} Dateien auf diesem Gerät (belegt: ${usedMb} MB). Benutzte Steine und Modelle bleiben automatisch gespeichert.`;
+    dom.libraryOfflineInfo.textContent = `${saved} von ${files.size} Dateien auf diesem Gerät (belegt: ${usedMb} MB). Benutzte Materialien und Modelle bleiben automatisch gespeichert.`;
   }
 }
 

@@ -8,7 +8,7 @@ import {
 } from './config.js';
 import { state, dom, getPrimaryPart } from './state.js';
 import { applyLightingPreset, setSunAzimuth } from './scene.js';
-import { getSlopeSummaryText, setSinkDepthMeters } from './ground.js';
+import { setSinkDepthMeters } from './ground.js';
 import { selectNextPart, setDimFrameVisible } from './models.js';
 import { applyFinish, applyLibraryPreset, rotateUVGrain, setTileSizeMeters } from './materials.js';
 import { pushUndoSnapshot, undoLastAction } from './project.js';
@@ -239,7 +239,7 @@ const PAGES = {
   stone: { title: 'Material', draw: drawStonePage },
   stones: { parent: 'stone', draw: drawStonesPage },
   variants: { title: 'Varianten', draw: drawVariantsPage },
-  placement: { title: 'Aufstellen', draw: drawPlacementPage },
+  placement: { title: 'Aufstellung', draw: drawPlacementPage },
   light: { title: 'Licht', draw: drawLightPage },
   inscription: { title: 'Inschrift', draw: drawInscriptionPage },
   keyboard: { parent: 'inscription', draw: drawKeyboardPage },
@@ -414,7 +414,7 @@ function drawPlacementPage() {
   const measuring = state.slopeCalibrationActive;
   drawButtonRow(3, 'Gefälle', [
     ['slope-measure', measuring ? `Abbrechen (${state.slopePoints.length}/3)` : 'Messen (3 Punkte)', () => dom.slopeCalibBtn.click(), { active: measuring }],
-    ['slope-reset', state.slopeActive ? `${getSlopeSummaryText()} löschen` : 'Boden: eben', () => dom.slopeResetBtn.click(), { enabled: state.slopeActive && !measuring }]
+    ['slope-reset', 'Zurücksetzen', () => dom.slopeResetBtn.click(), { enabled: state.slopeActive && !measuring }]
   ]);
 
   drawButtonRow(4, 'Anzeige', [

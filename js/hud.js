@@ -178,7 +178,7 @@ export function updateArHud() {
 
   ctx.font = 'bold 29px sans-serif';
   ctx.fillStyle = panelColors.accent;
-  ctx.fillText(`Teil: ${partLabel}`, 30, 50);
+  ctx.fillText(`Bauteil: ${partLabel}`, 30, 50, 450);
 
   ctx.fillText(`Kachel: ${tileCm} cm`, 495, 50);
 
@@ -203,13 +203,13 @@ export function updateArHud() {
   ctx.fillText(`Pos: ${posText}`, 30, 198);
 
   ctx.fillStyle = panelColors.text;
-  ctx.fillText(`Absenk: ${sinkCmStr} cm`, 255, 198);
+  ctx.fillText(`Einbautiefe: ${sinkCmStr} cm`, 255, 198);
 
   ctx.fillStyle = state.slopeCalibrationActive ? panelColors.warning : panelColors.text;
   ctx.fillText(`Gefälle: ${getSlopeSummaryText()}`, 495, 198);
 
   ctx.fillStyle = panelColors.text;
-  ctx.fillText(`Undo: ${state.undoStack.length}/${MAX_UNDO_STEPS}`, 865, 198);
+  ctx.fillText(`Rückgängig: ${state.undoStack.length}/${MAX_UNDO_STEPS}`, 865, 198);
 
   if (state.hudHoldProgress > 0.05) {
     ctx.fillStyle = panelColors.hover;

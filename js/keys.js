@@ -5,7 +5,7 @@ import { state } from './state.js';
 // ==========================================================================
 export function getKeyHelp() {
   const gripText = state.positionLocked
-    ? 'Gesperrt (Seite „Aufstellen“)'
+    ? 'Gesperrt (Seite „Aufstellung“)'
     : (state.plumbLockEnabled ? 'Modell auf dem Boden schieben, drehen' : 'Modell frei heben, drehen, neigen');
   return {
     left: [

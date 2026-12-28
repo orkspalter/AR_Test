@@ -172,7 +172,7 @@ export function renderPartButtons() {
   if (state.modelParts.length > 1) {
     const allBtn = document.createElement('button');
     allBtn.className = 'partBtn' + (state.selectedPartIndex === -1 ? ' active' : '');
-    allBtn.textContent = 'Alle zugleich';
+    allBtn.textContent = 'Alle Bauteile';
     allBtn.addEventListener('click', () => {
       state.selectedPartIndex = -1;
       syncUIWithSelectedPart();

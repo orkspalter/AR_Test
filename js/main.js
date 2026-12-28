@@ -417,9 +417,9 @@ initPages();
 onLayoutChange(() => {
   refreshPages();
   handleResize();
-  initXRButton();
 });
 initLayout();
+initXRButton();
 syncThemeButtons();
 syncDesktopSkyButton();
 syncSlopeUI();

@@ -70,7 +70,7 @@ export function drawInscriptionPage() {
   const editable = item !== null && !placing;
   const isText = editable && item.type === 'text';
 
-  drawStepper(0, 'Inschrift', getSelectionText(item), 'ins-select', stepSelection, {
+  drawStepper(0, 'Bearbeiten', getSelectionText(item), 'ins-select', stepSelection, {
     symbols: ['‹', '›'],
     enabled: state.inscriptions.length > 0 && !placing,
     repeat: false,
@@ -82,7 +82,7 @@ export function drawInscriptionPage() {
   drawButtonRow(1, 'Ändern', [
     ['ins-text', 'Text ändern', () => openKeyboard(item), { enabled: isText }],
     ['ins-move', 'Verschieben', () => setInscriptionPlaceMode(true), { enabled: editable }],
-    ['ins-delete', 'Löschen', deleteInscription, { enabled: editable }]
+    ['ins-delete', 'Diese löschen', deleteInscription, { enabled: editable }]
   ]);
 
   const resize = (field, slider) => (step, isRepeat) => {
