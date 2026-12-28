@@ -44,7 +44,8 @@ export const DESKTOP_HELP = [
     ['Klick auf den Stein', 'Bauteil auswählen, auf der Seite „Inschrift“ auch Inschriften'],
     ['Linke Taste ziehen', 'Ansicht drehen'],
     ['Rechte Taste ziehen', 'Ansicht verschieben'],
-    ['Mausrad', 'Vergrößern / verkleinern']
+    ['Mausrad', 'Vergrößern / verkleinern'],
+    ['Im Foto ziehen', 'Stein auf dem Boden verschieben']
   ]]
 ];
 
@@ -53,7 +54,8 @@ export const TOUCH_HELP = [
     ['Auf den Stein tippen', 'Bauteil auswählen, auf der Seite „Inschrift“ auch Inschriften'],
     ['Ein Finger ziehen', 'Ansicht drehen'],
     ['Zwei Finger ziehen', 'Ansicht verschieben'],
-    ['Zwei Finger spreizen', 'Vergrößern / verkleinern']
+    ['Zwei Finger spreizen', 'Vergrößern / verkleinern'],
+    ['Im Foto ziehen', 'Stein auf dem Boden verschieben']
   ]]
 ];
 

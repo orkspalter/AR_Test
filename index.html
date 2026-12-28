@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="Schele AR">
-  <link rel="stylesheet" href="./styles.css?v=5">
+  <link rel="stylesheet" href="./styles.css?v=6">
   <script>
     // Vor dem ersten Zeichnen, damit der Dunkelmodus nicht hell aufblitzt (Umschalten: setTheme in js/menu.js)
     try {
@@ -61,6 +61,7 @@
       <button type="button" role="tab" id="tab-stone" data-page="stone" aria-controls="page-stone">Material</button>
       <button type="button" role="tab" id="tab-variants" data-page="variants" aria-controls="page-variants">Varianten</button>
       <button type="button" role="tab" id="tab-placement" data-page="placement" aria-controls="page-placement">Positionierung</button>
+      <button type="button" role="tab" id="tab-photo" data-page="photo" aria-controls="page-photo">Foto</button>
       <button type="button" role="tab" id="tab-light" data-page="light" aria-controls="page-light">Licht</button>
       <button type="button" role="tab" id="tab-inscription" data-page="inscription" aria-controls="page-inscription" class="expert-only">Inschrift</button>
       <button type="button" role="tab" id="tab-keys" data-page="keys" aria-controls="page-keys" class="expert-only">Tasten</button>
@@ -212,6 +213,45 @@
         </div>
       </section>
 
+      <!-- Fotomontage (beide Modi) -->
+      <section id="page-photo" role="tabpanel" aria-labelledby="tab-photo" hidden>
+        <div class="row" role="group" aria-labelledby="photoLabel">
+          <span class="label" id="photoLabel">Grabstelle</span>
+          <label class="fileBtn" title="Foto der Grabstelle laden oder am Handy aufnehmen">
+            Foto laden
+            <input type="file" id="photoInput" accept="image/*">
+          </label>
+          <button type="button" id="photoToggleBtn" title="Zwischen Foto und frei drehbarer Ansicht wechseln">Foto: AUS</button>
+          <button type="button" id="photoRemoveBtn" class="btn-icon" aria-label="Foto entfernen" title="Foto entfernen">×</button>
+        </div>
+        <p id="photoInfo" class="note" role="status"></p>
+        <div id="photoSetup" hidden>
+          <div class="row" role="group" aria-labelledby="graveSizeLabel">
+            <span class="label" id="graveSizeLabel">Maße in cm</span>
+            <label class="field">Breite <input type="number" id="graveWidthInput" min="20" max="1000" step="1" inputmode="decimal"></label>
+            <label class="field">Länge <input type="number" id="graveLengthInput" min="20" max="1000" step="1" inputmode="decimal"></label>
+          </div>
+          <div class="row" role="group" aria-labelledby="photoAdjustLabel">
+            <span class="label" id="photoAdjustLabel">Ecken</span>
+            <button type="button" id="photoAdjustBtn" title="Die vier Ecken der Grabstelle im Foto antippen oder ziehen">Ecken anpassen</button>
+            <button type="button" id="photoRestartBtn" title="Alle vier Ecken noch einmal der Reihe nach antippen">Neu setzen</button>
+          </div>
+          <div class="row">
+            <label class="label" for="photoYawSlider">Stein drehen</label>
+            <input type="range" id="photoYawSlider" min="-180" max="180" step="1" value="0">
+            <span id="photoYawVal" class="slider-val">0°</span>
+          </div>
+          <div class="row" role="group" aria-labelledby="photoPlaceLabel">
+            <span class="label" id="photoPlaceLabel">Stein stellen</span>
+            <button type="button" id="photoPlaceBtn" title="Stellt den Stein gerade und mittig ans hintere Ende der Grabstelle">Ans Kopfende</button>
+          </div>
+          <div class="row" role="group" aria-labelledby="photoSaveLabel">
+            <span class="label" id="photoSaveLabel">Ergebnis</span>
+            <button type="button" id="photoSaveBtn" title="Speichert Foto und Stein als JPEG, ohne Maßrahmen">Bild speichern</button>
+          </div>
+        </div>
+      </section>
+
       <!-- Licht (beide Modi) -->
       <section id="page-light" role="tabpanel" aria-labelledby="tab-light" hidden>
         <div class="row" role="group" aria-labelledby="lightLabel">
@@ -346,6 +386,16 @@
       <div id="errBox" role="alert"></div>
       <div id="copyright">Copyright © Steinmetz Schele</div>
     </footer>
+  </div>
+
+  <!-- Fotomontage: Foto hinter der Zeichenfläche, Ecken davor (js/photo.js) -->
+  <img id="photoImage" alt="">
+  <div id="photoCorners" role="group" aria-label="Ecken der Grabstelle" hidden>
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      <polygon id="photoOutline"/>
+      <polygon id="photoSolvedOutline"/>
+    </svg>
+    <div id="photoLoupe" hidden></div>
   </div>
 
   <!-- Rückfrage vor dem Speichern -->

@@ -83,6 +83,20 @@ import {
   stopInscriptionEditing,
   syncInscriptionUI
 } from './inscription-editor.js';
+import {
+  initPhoto,
+  isAdjustingPhoto,
+  loadPhoto,
+  placeNewModelInPhoto,
+  removePhoto,
+  resetPhotoPlacement,
+  restartCorners,
+  savePhotoMontage,
+  setAdjusting,
+  setGraveSize,
+  setPhotoVisible,
+  setPhotoYaw
+} from './photo.js';
 import { loadStoredFonts } from './fonts.js';
 import { askForNewProject, initAutosave, initNewProjectDialog } from './autosave.js';
 
@@ -188,6 +202,11 @@ const isTextEntry = (el) => {
 window.addEventListener('keydown', (e) => {
   if (e.repeat || document.querySelector('dialog[open]')) return;
   const key = typeof e.key === 'string' ? e.key.toLowerCase() : '';
+
+  if (key === 'escape' && isAdjustingPhoto()) {
+    setAdjusting(false);
+    return;
+  }
 
   if (key === 'escape' && state.inscriptionPlaceMode) {
     setInscriptionPlaceMode(false);
@@ -344,6 +363,20 @@ dom.bgBlack.addEventListener('click', () => setVrKeyColorHex('#000000'));
 dom.xrButton.addEventListener('click', startXRSession);
 
 // ==========================================================================
+// UI-Events: Fotomontage
+// ==========================================================================
+bindFileInput(dom.photoInput, loadPhoto);
+dom.photoRemoveBtn.addEventListener('click', removePhoto);
+dom.photoToggleBtn.addEventListener('click', () => setPhotoVisible(!state.photo.visible));
+dom.photoAdjustBtn.addEventListener('click', () => setAdjusting(!isAdjustingPhoto()));
+dom.photoRestartBtn.addEventListener('click', restartCorners);
+dom.graveWidthInput.addEventListener('input', () => setGraveSize('widthCm', dom.graveWidthInput.valueAsNumber));
+dom.graveLengthInput.addEventListener('input', () => setGraveSize('lengthCm', dom.graveLengthInput.valueAsNumber));
+bindRangeUndo(dom.photoYawSlider, 'photoYawSnapshotSaved', 'Stein im Foto gedreht', setPhotoYaw);
+dom.photoPlaceBtn.addEventListener('click', resetPhotoPlacement);
+dom.photoSaveBtn.addEventListener('click', savePhotoMontage);
+
+// ==========================================================================
 // 11. Desktop-Klick Bauteilwahl & Inschriften-Platzierung (Multitouch-sicher)
 // ==========================================================================
 const desktopRaycaster = new THREE.Raycaster();
@@ -402,7 +435,10 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 initGround();
 setupXRControllers();
 applyLightingPreset('overcast');
-setOnModelResetCallback(syncInscriptionUI);
+setOnModelResetCallback(() => {
+  syncInscriptionUI();
+  placeNewModelInPhoto();
+});
 setOnInscriptionUISyncCallback(syncInscriptionUI);
 initInscription();
 initInscriptionEditor();
@@ -412,6 +448,7 @@ setPartsFromGeometries([{
   geometry: new THREE.BoxGeometry(30, 30, 30)
 }]);
 initPages();
+initPhoto();
 onLayoutChange(() => {
   refreshPages();
   handleResize();

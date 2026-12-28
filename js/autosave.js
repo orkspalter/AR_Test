@@ -27,7 +27,7 @@ function getFileKey(file) {
 const formatTime = (date, options) => date.toLocaleString('de-DE', options);
 
 function hasContent(data) {
-  return Boolean(data.modelInfo.file || data.projectName || data.customerNote || data.inscriptions.items.length > 0
+  return Boolean(data.modelInfo.file || data.photo || data.projectName || data.customerNote || data.inscriptions.items.length > 0
     || data.variants.length > 1
     || data.variants.some(v => v.parts.some(part => Object.values(part.textures).some(Boolean))));
 }

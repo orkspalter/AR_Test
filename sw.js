@@ -41,6 +41,8 @@ const FILES = [
   'js/menu-inscription.js',
   'js/models.js',
   'js/pages.js',
+  'js/photo.js',
+  'js/photo-camera.js',
   'js/project.js',
   'js/scene.js',
   'js/state.js',

@@ -237,7 +237,7 @@ export function updateSunLightPosition() {
 
 export function applyDesktopBackground() {
   if (renderer.xr.isPresenting) return;
-  if (state.desktopSkyVisible && currentSkyPreviewTex && state.currentLightingKey !== 'custom_hdr') {
+  if (!photoView && state.desktopSkyVisible && currentSkyPreviewTex && state.currentLightingKey !== 'custom_hdr') {
     scene.background = currentSkyPreviewTex;
     renderer.setClearAlpha(1);
   } else {
@@ -330,19 +330,41 @@ export async function loadCustomHdri(file) {
   }
 }
 
-// Verschiebt den Bildmittelpunkt in den freien Bereich neben oder über dem Bedienfeld
+// Freier Bereich neben oder über dem Bedienfeld
+function getFreeArea() {
+  const area = { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+  const panel = dom.ui?.getBoundingClientRect();
+  if (panel && isBottomSheet()) {
+    area.height = panel.top;
+  } else if (panel && !dom.ui.classList.contains('collapsed') && area.width - panel.right >= MIN_FREE_VIEW_PX) {
+    area.left = panel.right;
+    area.width -= panel.right;
+  }
+  return area;
+}
+
+// Fotomontage (photo.js): apply(freier Bereich) stellt die Kamera passend zum Foto ein, null = freie Ansicht
+let photoView = null;
+
+export function setPhotoView(apply) {
+  photoView = apply;
+  controls.enabled = !apply;
+  applyDesktopBackground();
+  updateDesktopView();
+}
+
+// Verschiebt den Bildmittelpunkt in den freien Bereich
 export function updateDesktopView() {
   if (renderer.xr.isPresenting) return;
+  const area = getFreeArea();
+  if (photoView) {
+    photoView(area);
+    return;
+  }
   const w = window.innerWidth;
   const h = window.innerHeight;
-  const panel = dom.ui?.getBoundingClientRect();
-  let shiftX = 0;
-  let shiftY = 0;
-  if (panel && isBottomSheet()) {
-    shiftY = Math.round((h - panel.top) / 2);
-  } else if (panel && !dom.ui.classList.contains('collapsed') && w - panel.right >= MIN_FREE_VIEW_PX) {
-    shiftX = Math.round(panel.right / 2);
-  }
+  const shiftX = Math.round(area.left / 2);
+  const shiftY = Math.round((h - area.height) / 2);
 
   camera.fov = DESKTOP_FOV; // WebXR überschreibt fov während der Sitzung
   if (shiftX > 0 || shiftY > 0) {

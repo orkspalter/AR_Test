@@ -9,6 +9,7 @@ import { applyClippingStateToMaterials, updateModelGroundPosition, updateSlopeVi
 import { updateArHud } from './hud.js';
 import { TEXTURE_SLOTS, createBaseStoneMaterial, pruneTextureCache, updateMetricUVsForPart } from './materials.js';
 import { syncModelLibrary } from './library.js';
+import { syncPhotoUI } from './photo.js';
 import { renderVariantButtons, resetVariants } from './variants.js';
 import { clearUndoHistory } from './project.js';
 import { clearAllInscriptionMeshes, pruneUnusedAssets } from './inscription.js';
@@ -20,7 +21,7 @@ const ALLOWED_MODEL_EXTS = new Set(['stl', 'glb', 'gltf', 'obj']);
 let modelLoadToken = 0;
 
 // Bounding-Box im Lokalraum von modelGroup – unabhängig davon, wo das Modell steht oder ob es gegriffen ist
-function computeModelBox() {
+export function computeModelBox() {
   const box = new THREE.Box3();
   const partBox = new THREE.Box3();
   const matrix = new THREE.Matrix4();
@@ -217,6 +218,7 @@ export function syncUIWithSelectedPart() {
   dom.statusLine.textContent = `Ausgewählt: ${scopeName} – ${materialText}`;
 
   renderVariantButtons();
+  syncPhotoUI();
   refreshDimensionReadout();
   updateArHud();
 }

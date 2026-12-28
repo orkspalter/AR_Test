@@ -41,6 +41,7 @@ import {
   findLibraryIndexForSavedPart,
   applyLibraryPresetToParts
 } from './materials.js';
+import { restorePhoto, serializePhoto } from './photo.js';
 import { MAX_VARIANTS, activateVariant, addVariant, getVariantParts, resetVariants } from './variants.js';
 import { setVrKeyColorHex, setPositionLocked } from './xr.js';
 import { loadProjectFonts, serializeUsedFonts } from './fonts.js';
@@ -358,6 +359,7 @@ export function collectProject(libraryFiles = new Map()) {
       name: v.name,
       parts: getVariantParts(v).map((part, idx) => serializePart(part, idx, addFile, libraryFiles))
     })),
+    photo: serializePhoto(addFile),
     inscriptions: serializeInscriptionsForProject(),
     fonts: serializeUsedFonts(addFile)
   };
@@ -674,6 +676,8 @@ async function restoreProject(data, files, title) {
     updateFloorAlignment();
     updateSunLightPosition();
   }
+
+  await restorePhoto(data.photo, openFile, warnings);
 
   let unmatchedParts = 0;
   for (const [idx, saved] of savedVariants.entries()) {

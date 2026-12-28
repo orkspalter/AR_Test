@@ -96,7 +96,25 @@ export const dom = Object.freeze({
   inscriptionNewBtn: document.getElementById('inscriptionNewBtn'),
   inscriptionFontInput: document.getElementById('inscriptionFontInput'),
   inscriptionFontRemoveBtn: document.getElementById('inscriptionFontRemoveBtn'),
-  inscriptionClearAllBtn: document.getElementById('inscriptionClearAllBtn')
+  inscriptionClearAllBtn: document.getElementById('inscriptionClearAllBtn'),
+  photoImage: document.getElementById('photoImage'),
+  photoCorners: document.getElementById('photoCorners'),
+  photoOutline: document.getElementById('photoOutline'),
+  photoSolvedOutline: document.getElementById('photoSolvedOutline'),
+  photoLoupe: document.getElementById('photoLoupe'),
+  photoInput: document.getElementById('photoInput'),
+  photoRemoveBtn: document.getElementById('photoRemoveBtn'),
+  photoToggleBtn: document.getElementById('photoToggleBtn'),
+  photoSetup: document.getElementById('photoSetup'),
+  graveWidthInput: document.getElementById('graveWidthInput'),
+  graveLengthInput: document.getElementById('graveLengthInput'),
+  photoRestartBtn: document.getElementById('photoRestartBtn'),
+  photoAdjustBtn: document.getElementById('photoAdjustBtn'),
+  photoYawSlider: document.getElementById('photoYawSlider'),
+  photoYawVal: document.getElementById('photoYawVal'),
+  photoPlaceBtn: document.getElementById('photoPlaceBtn'),
+  photoSaveBtn: document.getElementById('photoSaveBtn'),
+  photoInfo: document.getElementById('photoInfo')
 });
 
 function getMissingDomKeys(domMap) {
@@ -138,6 +156,7 @@ export const state = {
   stoneLibrary: [], // siehe library.js
   modelLibrary: [],
   currentLibIndex: -1,
+  photo: null, // Fotomontage, siehe photo.js
   materialLoadToken: 0,
   xrMode: 'immersive-vr',
 
@@ -159,6 +178,7 @@ export const state = {
   undoInProgress: false,
   tileDragSnapshotSaved: false,
   sinkDragSnapshotSaved: false,
+  photoYawSnapshotSaved: false,
   leftStickUndoSaved: false,
   rightStickUndoSaved: false,
 

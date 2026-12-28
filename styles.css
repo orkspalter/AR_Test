@@ -114,13 +114,15 @@ body {
 
 .tabs {
   display: flex;
-  gap: 6px;
+  gap: 5px;
   padding: 10px 18px;
 }
 
 .tabs button {
   flex: 1 1 auto;
-  padding: 0 6px;
+  padding: 0 4px;
+  font-size: 13px;
+  white-space: nowrap;
 }
 
 /* ==========================================================================
@@ -378,6 +380,7 @@ input[type="range"] {
 }
 
 input[type="text"],
+input[type="number"],
 textarea,
 select {
   min-height: 38px;
@@ -560,6 +563,138 @@ dialog h2 {
 }
 
 /* ==========================================================================
+   Fotomontage (js/photo.js setzt Lage und Größe)
+   ========================================================================== */
+.field {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.field input {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 64px;
+}
+
+#photoImage {
+  position: fixed;
+  z-index: -1;
+  display: none;
+}
+
+:root.photo-mode #photoImage {
+  display: block;
+}
+
+/* Beide würden Teile des Fotos verdecken */
+:root.photo-mode #xrButton,
+:root.photo-mode[data-layout="touch"] .logo {
+  visibility: hidden;
+}
+
+#photoCorners {
+  position: fixed;
+  z-index: 5;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#photoCorners svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+#photoCorners polygon {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 0 1px #000000);
+}
+
+#photoCorners #photoSolvedOutline {
+  stroke: #ffd400;
+  stroke-dasharray: 7 5;
+}
+
+#photoCorners .photo-corner {
+  position: absolute;
+  width: 22px;
+  min-height: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  padding: 0;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  background: rgba(4, 55, 139, 0.55);
+  box-shadow: 0 0 3px #000000;
+  cursor: inherit;
+}
+
+.photo-corner span {
+  position: absolute;
+  top: 24px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(10, 14, 22, 0.72);
+  color: #ffffff;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Hintere Ecken nach oben, sonst liegen die Namen übereinander oder auf der Grabstelle */
+.photo-corner.back span {
+  top: auto;
+  bottom: 24px;
+}
+
+.photo-corner:nth-of-type(3) span {
+  left: 0;
+}
+
+.photo-corner:nth-of-type(4) span {
+  right: 0;
+}
+
+#photoLoupe {
+  position: absolute;
+  z-index: 1;
+  width: 130px;
+  height: 130px;
+  margin: -65px 0 0 -65px;
+  border: 3px solid #ffffff;
+  border-radius: 50%;
+  background-color: #000000;
+  background-origin: border-box;
+  background-repeat: no-repeat;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+/* Fadenkreuz */
+#photoLoupe::before,
+#photoLoupe::after {
+  content: '';
+  position: absolute;
+  top: calc(50% - 0.5px);
+  left: calc(50% - 14px);
+  width: 28px;
+  height: 1px;
+  background: #ffd400;
+}
+
+#photoLoupe::after {
+  transform: rotate(90deg);
+}
+
+/* ==========================================================================
    7. Schmale Fenster
    ========================================================================== */
 @media (max-width: 680px) {
@@ -692,6 +827,7 @@ dialog h2 {
 :root[data-layout="touch"] .tabs button {
   flex: 1 0 auto;
   padding: 0 14px;
+  font-size: 14px;
 }
 
 :root[data-layout="touch"] .pages {
@@ -733,7 +869,7 @@ dialog h2 {
 }
 
 /* Unter 16 px zoomt Safari beim Antippen in das Feld hinein */
-:root[data-layout="touch"] :is(input[type="text"], textarea, select) {
+:root[data-layout="touch"] :is(input[type="text"], input[type="number"], textarea, select) {
   min-height: 44px;
   font-size: 16px;
 }
