@@ -7,7 +7,7 @@ import {
   finishKeys
 } from './config.js';
 import { state, dom, getPrimaryPart } from './state.js';
-import { applyLightingPreset, setSunAzimuth } from './scene.js';
+import { setSunAzimuth } from './scene.js';
 import { setSinkDepthMeters } from './ground.js';
 import { selectNextPart, setDimFrameVisible } from './models.js';
 import { applyFinish, applyLibraryPreset, rotateUVGrain, setTileSizeMeters } from './materials.js';
@@ -426,9 +426,10 @@ function drawPlacementPage() {
 
 function drawLightPage() {
   drawButtonRow(0, 'Wetter', Object.entries(LIGHTING_PRESETS).map(([key, preset]) => [
-    `light-${key}`, preset.label, () => applyLightingPreset(key), { active: state.currentLightingKey === key }
+    `light-${key}`, preset.label, () => document.querySelector(`.lightBtn[data-light="${key}"]`).click(), { active: state.currentLightingKey === key }
   ]));
-  drawStepper(1, 'Sonnenrichtung', `${Math.round(state.sunAzimuthDeg)}°`, 'sun', step => {
+  drawStepper(1, 'Sonnenrichtung', `${Math.round(state.sunAzimuthDeg)}°`, 'sun', (step, isRepeat) => {
+    if (!isRepeat) pushUndoSnapshot('Sonnenrichtung geändert');
     setSunAzimuth((state.sunAzimuthDeg + step * SUN_STEP_DEG + 360) % 360);
   });
   drawButtonRow(2, 'Menüfarbe', [

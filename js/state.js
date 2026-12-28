@@ -179,6 +179,8 @@ export const state = {
   tileDragSnapshotSaved: false,
   sinkDragSnapshotSaved: false,
   photoYawSnapshotSaved: false,
+  graveSizeSnapshotSaved: false,
+  sunSnapshotSaved: false,
   leftStickUndoSaved: false,
   rightStickUndoSaved: false,
 

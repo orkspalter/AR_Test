@@ -89,7 +89,7 @@ import {
   isAdjustingPhoto,
   loadPhoto,
   placeNewModelInPhoto,
-  removePhoto,
+  deletePhoto,
   resetPhotoPlacement,
   restartCorners,
   savePhotoMontage,
@@ -123,9 +123,9 @@ const bindFileInput = (inputEl, handler) => {
   });
 };
 
-// Beim Modellwechsel gehen Material, Varianten, Inschriften und die Rückgängig-Schritte verloren
-const hasModelWork = () => state.variants.length > 1 || state.inscriptions.length > 0
-  || state.undoStack.length > 0 || state.modelParts.some(part => getPartSources(part).length > 0);
+// Beim Modellwechsel gehen Material, Varianten und Inschriften verloren, Licht und Foto bleiben
+const hasMaterial = part => getPartSources(part).length > 0 || part.finishKey !== 'polished' || part.uvRotationDeg !== 0;
+const hasModelWork = () => state.variants.length > 1 || state.inscriptions.length > 0 || state.modelParts.some(hasMaterial);
 
 const bindRangeUndo = (slider, stateFlag, label, onValue) => {
   slider.addEventListener('pointerdown', () => { state[stateFlag] = false; });
@@ -302,14 +302,14 @@ dom.wrapMirror.addEventListener('click', () => updateTextureWrapping(THREE.Mirro
 // 8. UI-Events: Außenlicht & HDRI
 // ==========================================================================
 document.querySelectorAll('.lightBtn').forEach((btn) => {
-  btn.addEventListener('click', () => applyLightingPreset(btn.dataset.light));
+  btn.addEventListener('click', () => {
+    if (state.undoInProgress || btn.dataset.light === state.currentLightingKey) return;
+    pushUndoSnapshot(`Wetter: ${btn.textContent}`);
+    applyLightingPreset(btn.dataset.light);
+  });
 });
 
-dom.sunAzimuthSlider.addEventListener('input', (e) => {
-  const val = parseFloat(e.target.value);
-  if (!Number.isFinite(val)) return;
-  setSunAzimuth(val);
-});
+bindRangeUndo(dom.sunAzimuthSlider, 'sunSnapshotSaved', 'Sonnenrichtung geändert', setSunAzimuth);
 
 dom.desktopSkyBtn.addEventListener('click', () => {
   state.desktopSkyVisible = !state.desktopSkyVisible;
@@ -317,7 +317,7 @@ dom.desktopSkyBtn.addEventListener('click', () => {
   applyDesktopBackground();
 });
 
-bindFileInput(dom.hdrInput, loadCustomHdri);
+bindFileInput(dom.hdrInput, file => loadCustomHdri(file, () => pushUndoSnapshot(`Eigene Umgebung: ${file.name}`)));
 
 // ==========================================================================
 // 9. UI-Events: Einbautiefe, 3-Punkt-Gefälle & Bodenschnitt
@@ -339,6 +339,7 @@ dom.slopeCalibBtn.addEventListener('click', () => {
 dom.slopeResetBtn.addEventListener('click', () => resetSlope(true));
 
 dom.groundClipBtn.addEventListener('click', () => {
+  pushUndoSnapshot(`Bodenschnitt ${state.groundClipEnabled ? 'aus' : 'ein'}geschaltet`);
   state.groundClipEnabled = !state.groundClipEnabled;
   syncSlopeUI();
 });
@@ -375,12 +376,12 @@ dom.xrButton.addEventListener('click', startXRSession);
 // UI-Events: Fotomontage
 // ==========================================================================
 bindFileInput(dom.photoInput, loadPhoto);
-dom.photoRemoveBtn.addEventListener('click', removePhoto);
+dom.photoRemoveBtn.addEventListener('click', deletePhoto);
 dom.photoToggleBtn.addEventListener('click', () => setPhotoVisible(!state.photo.visible));
 dom.photoAdjustBtn.addEventListener('click', () => setAdjusting(!isAdjustingPhoto()));
 dom.photoRestartBtn.addEventListener('click', restartCorners);
-dom.graveWidthInput.addEventListener('input', () => setGraveSize('widthCm', dom.graveWidthInput.valueAsNumber));
-dom.graveLengthInput.addEventListener('input', () => setGraveSize('lengthCm', dom.graveLengthInput.valueAsNumber));
+bindRangeUndo(dom.graveWidthInput, 'graveSizeSnapshotSaved', 'Breite der Grabstelle geändert', val => setGraveSize('widthCm', val));
+bindRangeUndo(dom.graveLengthInput, 'graveSizeSnapshotSaved', 'Länge der Grabstelle geändert', val => setGraveSize('lengthCm', val));
 bindRangeUndo(dom.photoYawSlider, 'photoYawSnapshotSaved', 'Stein im Foto gedreht', setPhotoYaw);
 dom.photoPlaceBtn.addEventListener('click', resetPhotoPlacement);
 dom.photoSaveBtn.addEventListener('click', savePhotoMontage);

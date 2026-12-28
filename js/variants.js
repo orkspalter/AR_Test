@@ -4,7 +4,7 @@ import { groundClipPlane, isClippingActiveNow } from './ground.js';
 import { TEXTURE_SLOTS, pruneTextureCache, shareTexture, updateMetricUVsForPart } from './materials.js';
 import { invalidateArMenu } from './menu.js';
 import { refreshPartEmissive, syncUIWithSelectedPart } from './models.js';
-import { updateUndoButton } from './project.js';
+import { pushUndoSnapshot } from './project.js';
 
 // ==========================================================================
 // Varianten: bis zu drei Materialausführungen desselben Modells
@@ -107,15 +107,23 @@ export function selectNextVariant() {
   selectVariant(state.variants[next]);
 }
 
+const getFreeName = () => VARIANT_NAMES.find(n => !state.variants.some(v => v.name === n));
+
 // Neue Variante beginnt als Kopie der aktuellen
-export function addVariant() {
+export function createVariant() {
   if (!canAddVariant() || state.undoInProgress || state.modelParts.length === 0) return;
-  const name = VARIANT_NAMES.find(n => !state.variants.some(v => v.name === n));
+  const name = getFreeName();
   const variant = { name, parts: state.modelParts.map(clonePart) };
   state.variants.push(variant);
   state.variants.sort((a, b) => a.name.localeCompare(b.name));
   activateVariant(variant);
   dom.statusLine.textContent = `Variante ${name} angelegt – Material und Bearbeitung können jetzt abweichen.`;
+}
+
+export function addVariant() {
+  if (!canAddVariant()) return;
+  pushUndoSnapshot(`Variante ${getFreeName()} angelegt`);
+  createVariant();
 }
 
 // Löscht erst beim zweiten Druck innerhalb von drei Sekunden
@@ -128,15 +136,32 @@ export function deleteActiveVariant() {
     return;
   }
   const removed = state.activeVariant;
+  pushUndoSnapshot(`Variante ${removed.name} gelöscht`); // hält die Variante bereit, siehe releaseVariants
   const idx = state.variants.indexOf(removed);
   activateVariant(state.variants[idx === 0 ? 1 : idx - 1]);
   state.variants.splice(idx, 1);
-  disposeParts(removed.parts);
-  state.undoStack = state.undoStack.filter(snap => snap.variant !== removed);
-  updateUndoButton();
   pruneTextureCache();
   syncVariants();
   dom.statusLine.textContent = `Variante ${removed.name} gelöscht.`;
+}
+
+// Rückgängig: genau die damaligen Varianten, die damals aktive wird gezeigt
+export function restoreVariants(variants, active) {
+  const added = state.variants.filter(v => !variants.includes(v));
+  state.variants = [...variants, ...added];
+  activateVariant(active);
+  state.variants = [...variants];
+  releaseVariants(added);
+}
+
+// Gibt Varianten frei, die weder angezeigt werden noch über „Rückgängig“ erreichbar sind
+export function releaseVariants(variants) {
+  const inUse = new Set([...state.variants, ...state.undoStack.flatMap(snap => snap.variants)]);
+  new Set(variants).forEach(variant => {
+    if (inUse.has(variant) || !variant.parts) return;
+    disposeParts(variant.parts);
+    variant.parts = null;
+  });
 }
 
 // Bei neuem Modell oder Projekt: nur Variante A bleibt übrig

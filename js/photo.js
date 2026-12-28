@@ -47,6 +47,9 @@ let solution = null; // Kamera zum Foto, siehe solvePhotoCamera
 let viewRect = null; // Lage des Fotos im Fenster
 let adjusting = false;
 let photoToken = 0;
+let shownFile = null; // Datei, die dom.photoImage gerade zeigt
+let draggedCorner = -1;
+let cornerKeySaved = false; // Pfeiltasten: ein Rückgängig-Schritt, solange die Ecke den Fokus behält
 let orbitView = null; // Blick vor dem Foto, für die Rückkehr zur freien Ansicht
 
 const isPhotoVisible = () => Boolean(state.photo?.visible);
@@ -92,6 +95,7 @@ async function readFocal35(file, width, height) {
 async function showImage(blob) {
   const previousUrl = dom.photoImage.src;
   const url = URL.createObjectURL(blob);
+  shownFile = blob;
   dom.photoImage.src = url;
   if (previousUrl) URL.revokeObjectURL(previousUrl);
   await dom.photoImage.decode();
@@ -129,6 +133,7 @@ async function canvasToFile(canvas, name, quality) {
 }
 
 export async function loadPhoto(file) {
+  if (state.undoInProgress) return;
   const token = ++photoToken;
   dom.errBox.textContent = '';
   dom.statusLine.textContent = `Lade Foto (${file.name})...`;
@@ -137,10 +142,11 @@ export async function loadPhoto(file) {
     if (token !== photoToken) return;
     await showImage(photoFile);
     if (token !== photoToken) return;
+    pushUndoSnapshot('Foto geladen');
     const { widthCm, lengthCm } = state.photo ?? DEFAULT_SIZE_CM;
     state.photo = { file: photoFile, corners: [], widthCm, lengthCm, focal35, visible: true, autoPlace: true };
     // Ein in der Brille gemessenes Gefälle gehört zu einem anderen Koordinatensystem
-    if (state.slopeActive) resetSlope();
+    if (state.slopeActive) resetSlope(false);
     updateSolution();
     showPhotoView();
     setAdjusting(true);
@@ -150,7 +156,14 @@ export async function loadPhoto(file) {
   }
 }
 
-export function removePhoto() {
+export function deletePhoto() {
+  if (!state.photo || state.undoInProgress) return;
+  pushUndoSnapshot('Foto entfernt');
+  removePhoto();
+  dom.statusLine.textContent = 'Foto entfernt. „Rückgängig“ holt es mit Ecken und Maßen zurück.';
+}
+
+function removePhoto() {
   photoToken += 1;
   if (!state.photo) return;
   setAdjusting(false);
@@ -159,8 +172,27 @@ export function removePhoto() {
   solution = null;
   URL.revokeObjectURL(dom.photoImage.src);
   dom.photoImage.removeAttribute('src');
+  shownFile = null;
   dom.photoLoupe.style.backgroundImage = '';
   syncPhotoUI();
+}
+
+// Rückgängig: saved = damaliges state.photo. „Foto: AN/AUS“ ist kein eigener Schritt und bleibt, wie es ist.
+export async function restorePhotoState(saved) {
+  draggedCorner = -1;
+  cornerKeySaved = false;
+  dom.photoLoupe.hidden = true;
+  if (!saved) {
+    removePhoto();
+    return;
+  }
+  photoToken += 1;
+  if (shownFile !== saved.file) await showImage(saved.file);
+  const visible = state.photo?.visible ?? saved.visible;
+  state.photo = { ...saved, visible, autoPlace: false }; // die Lage stellt undoLastAction her
+  updateSolution();
+  state.photo.autoPlace = saved.autoPlace;
+  if (visible) showPhotoView();
 }
 
 // ==========================================================================
@@ -289,10 +321,14 @@ const cornerButtons = CORNER_NAMES.map((name, idx) => {
     const direction = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     if (!direction) return;
     e.preventDefault();
+    if (state.undoInProgress) return;
+    if (!cornerKeySaved) pushUndoSnapshot(`Ecke ${name} verschoben`);
+    cornerKeySaved = true;
     const { x, y } = state.photo.corners[idx];
     const pixels = e.shiftKey ? 10 : 1;
     moveCorner(idx, x + direction[0] * pixels / viewRect.width, y + direction[1] * pixels / viewRect.height);
   });
+  btn.addEventListener('blur', () => { cornerKeySaved = false; });
   return btn;
 });
 
@@ -340,7 +376,8 @@ export function setAdjusting(enabled) {
 export const isAdjustingPhoto = () => adjusting;
 
 export function restartCorners() {
-  if (!isPhotoVisible()) return;
+  if (!isPhotoVisible() || state.undoInProgress) return;
+  pushUndoSnapshot('Ecken neu gesetzt');
   state.photo.corners = [];
   updateSolution();
   setAdjusting(true);
@@ -350,11 +387,10 @@ export function restartCorners() {
 // Die ersten vier Druckpunkte setzen die Ecken der Reihe nach, danach bewegt jeder die nächstgelegene.
 // Bis zum Loslassen lässt sich nachziehen, die Lupe zeigt die Stelle unter dem Finger.
 function initCornerDrag() {
-  let dragged = -1;
   const move = (e) => {
     const x = clamp((e.clientX - viewRect.left) / viewRect.width, 0, 1);
     const y = clamp((e.clientY - viewRect.top) / viewRect.height, 0, 1);
-    moveCorner(dragged, x, y);
+    moveCorner(draggedCorner, x, y);
 
     const { style } = dom.photoLoupe;
     const px = x * viewRect.width;
@@ -367,24 +403,26 @@ function initCornerDrag() {
     dom.photoLoupe.hidden = false;
   };
   const end = () => {
-    if (dragged < 0) return;
+    if (draggedCorner < 0) return;
     showCornerStep();
-    dragged = -1;
+    draggedCorner = -1;
     dom.photoLoupe.hidden = true;
   };
 
   dom.photoCorners.addEventListener('pointerdown', (e) => {
-    if (!e.isPrimary || e.button !== 0) return;
+    if (!e.isPrimary || e.button !== 0 || state.undoInProgress) return;
     const { corners } = state.photo;
     const distances = corners.map(({ x, y }) => Math.hypot(
       viewRect.left + x * viewRect.width - e.clientX,
       viewRect.top + y * viewRect.height - e.clientY
     ));
-    dragged = corners.length < 4 ? corners.length : distances.indexOf(Math.min(...distances));
+    const isNew = corners.length < 4;
+    draggedCorner = isNew ? corners.length : distances.indexOf(Math.min(...distances));
+    pushUndoSnapshot(`Ecke ${CORNER_NAMES[draggedCorner]} ${isNew ? 'gesetzt' : 'verschoben'}`);
     dom.photoCorners.setPointerCapture(e.pointerId);
     move(e);
   });
-  dom.photoCorners.addEventListener('pointermove', (e) => { if (e.isPrimary && dragged >= 0) move(e); });
+  dom.photoCorners.addEventListener('pointermove', (e) => { if (e.isPrimary && draggedCorner >= 0) move(e); });
   dom.photoCorners.addEventListener('pointerup', end);
   dom.photoCorners.addEventListener('pointercancel', end);
 }

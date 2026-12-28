@@ -219,7 +219,7 @@ export function setSunAzimuth(deg) {
 }
 
 export function updateSunLightPosition() {
-  const preset = LIGHTING_PRESETS[state.currentLightingKey] || LIGHTING_PRESETS.overcast;
+  const preset = LIGHTING_PRESETS[basePresetKey];
   const azRad = THREE.MathUtils.degToRad(state.sunAzimuthDeg);
   const elRad = THREE.MathUtils.degToRad(preset.sunElevationDeg);
   const dist = 5.5;
@@ -252,10 +252,15 @@ export function getActiveLightingLabel() {
   return preset ? preset.label : 'Bewölkt';
 }
 
+let lightingToken = 0; // neueste Anforderung, ein noch ladendes HDRI darf sie nicht überschreiben
+let basePresetKey = 'overcast'; // liefert auch bei eigenem HDRI Sonne und Schatten
+
 export function applyLightingPreset(key) {
   const preset = LIGHTING_PRESETS[key];
   if (!preset) return;
 
+  lightingToken += 1;
+  basePresetKey = key;
   state.currentLightingKey = key;
   state.customHdrFileName = '';
   state.customHdrFile = null;
@@ -297,7 +302,9 @@ export function applyLightingPreset(key) {
   if (state.modelParts.length > 0) updateArHud();
 }
 
-export async function loadCustomHdri(file) {
+// beforeApply läuft erst, wenn die Datei gelesen ist
+export async function loadCustomHdri(file, beforeApply) {
+  const token = ++lightingToken;
   dom.errBox.textContent = '';
   dom.hdrStatus.textContent = `Lade ${file.name}...`;
 
@@ -305,6 +312,8 @@ export async function loadCustomHdri(file) {
   let hdrTex = null;
   try {
     hdrTex = await rgbeLoader.loadAsync(objUrl);
+    if (token !== lightingToken) return;
+    beforeApply?.();
     hdrTex.mapping = THREE.EquirectangularReflectionMapping;
     const newEnvRT = pmremGenerator.fromEquirectangular(hdrTex);
 
@@ -322,12 +331,31 @@ export async function loadCustomHdri(file) {
     applyDesktopBackground();
     updateArHud();
   } catch (err) {
-    dom.hdrStatus.textContent = '';
+    if (token !== lightingToken) return;
+    dom.hdrStatus.textContent = state.customHdrFileName ? `Aktiv: ${state.customHdrFileName}` : '';
     dom.errBox.textContent = `HDRI konnte nicht geladen werden: ${file.name} (${err?.message || 'Lesefehler'})`;
   } finally {
     hdrTex?.dispose();
     URL.revokeObjectURL(objUrl);
   }
+}
+
+// Licht für „Rückgängig“
+export const getLighting = () => ({
+  key: state.currentLightingKey,
+  basePresetKey,
+  hdrFile: state.customHdrFile,
+  sunAzimuthDeg: state.sunAzimuthDeg
+});
+
+export async function restoreLighting(saved) {
+  const isSame = saved.key === state.currentLightingKey && saved.basePresetKey === basePresetKey
+    && saved.hdrFile === state.customHdrFile;
+  if (!isSame) {
+    applyLightingPreset(saved.basePresetKey);
+    if (saved.hdrFile) await loadCustomHdri(saved.hdrFile);
+  }
+  setSunAzimuth(saved.sunAzimuthDeg);
 }
 
 // Freier Bereich neben oder über dem Bedienfeld

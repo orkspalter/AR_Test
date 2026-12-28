@@ -7,6 +7,8 @@ import {
   modelGroup,
   applyLightingPreset,
   loadCustomHdri,
+  getLighting,
+  restoreLighting,
   applyDesktopBackground,
   updateSunLightPosition,
   getModelWorldTransform,
@@ -41,8 +43,16 @@ import {
   findLibraryIndexForSavedPart,
   applyLibraryPresetToParts
 } from './materials.js';
-import { restorePhoto, serializePhoto } from './photo.js';
-import { MAX_VARIANTS, activateVariant, addVariant, getVariantParts, resetVariants } from './variants.js';
+import { restorePhoto, restorePhotoState, serializePhoto } from './photo.js';
+import {
+  MAX_VARIANTS,
+  activateVariant,
+  createVariant,
+  getVariantParts,
+  releaseVariants,
+  resetVariants,
+  restoreVariants
+} from './variants.js';
 import { setVrKeyColorHex, setPositionLocked } from './xr.js';
 import { loadProjectFonts, serializeUsedFonts } from './fonts.js';
 import {
@@ -106,6 +116,9 @@ function captureSnapshot(label) {
   return {
     label,
     variant: state.activeVariant,
+    variants: [...state.variants],
+    lighting: getLighting(),
+    photo: state.photo && { ...state.photo },
     modelPosition: [position.x, position.y, position.z],
     modelRotation: [rotation.x, rotation.y, rotation.z],
     selectedPartIndex: state.selectedPartIndex,
@@ -139,12 +152,14 @@ function captureSnapshot(label) {
 export function pushUndoSnapshot(label) {
   if (state.undoInProgress || state.modelParts.length === 0) return;
   state.undoStack.push(captureSnapshot(label));
-  if (state.undoStack.length > MAX_UNDO_STEPS) state.undoStack.shift();
+  if (state.undoStack.length > MAX_UNDO_STEPS) releaseVariants(state.undoStack.shift().variants);
   updateUndoButton();
 }
 
 export function clearUndoHistory() {
+  const variants = state.undoStack.flatMap(snap => snap.variants);
   state.undoStack = [];
+  releaseVariants(variants);
   updateUndoButton();
 }
 
@@ -159,7 +174,7 @@ export async function undoLastAction() {
   if (state.undoInProgress || state.undoStack.length === 0) return;
   const snap = state.undoStack.pop();
   state.undoInProgress = true;
-  activateVariant(snap.variant);
+  restoreVariants(snap.variants, snap.variant);
   const myToken = ++state.materialLoadToken;
   updateUndoButton();
   dom.statusLine.textContent = `Stelle wieder her: ${snap.label}...`;
@@ -187,6 +202,9 @@ export async function undoLastAction() {
       setModelUpright();
       updateModelGroundPosition();
     }
+
+    await restorePhotoState(snap.photo);
+    await restoreLighting(snap.lighting);
 
     const count = Math.min(state.modelParts.length, snap.parts.length);
     for (let i = 0; i < count; i++) {
@@ -681,7 +699,7 @@ async function restoreProject(data, files, title) {
 
   let unmatchedParts = 0;
   for (const [idx, saved] of savedVariants.entries()) {
-    if (idx > 0) addVariant();
+    if (idx > 0) createVariant();
     const unmatched = await applySavedParts(saved.parts, openFile, warnings);
     if (unmatched === null) return false; // durch eine neuere Aktion abgelöst
     if (idx === 0) unmatchedParts = unmatched;
