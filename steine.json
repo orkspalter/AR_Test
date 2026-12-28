@@ -1,0 +1,14 @@
+{
+  "steine": [
+    {
+      "id": "travertin-blau-test",
+      "name": "Travertin_blau_test",
+      "color": "./steine/travertin-blau-test/farbe.webp",
+      "preview": "./steine/travertin-blau-test/vorschau.webp",
+      "normal": "./steine/travertin-blau-test/normal.webp",
+      "roughness": "./steine/travertin-blau-test/roughness.webp",
+      "tileCm": 65,
+      "finish": "pbr"
+    }
+  ]
+}
