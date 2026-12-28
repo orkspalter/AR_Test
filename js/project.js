@@ -19,7 +19,6 @@ import {
   resetSlope,
   syncSlopeUI
 } from './ground.js';
-import { syncArMenuButton, updateArHud } from './hud.js';
 import {
   getOrientedDimensionsCm,
   refreshDimensionReadout,
@@ -374,7 +373,6 @@ export function collectProject(libraryFiles = new Map()) {
       dimFrameVisible: state.dimFrameVisible,
       plumbLockEnabled: state.plumbLockEnabled,
       positionLocked: state.positionLocked,
-      arLegendVisible: state.arLegendVisible,
       customerMode: state.customerMode,
       vrKeyHex: '#' + state.vrKeyColor.getHexString(),
       selectedPartIndex: state.selectedPartIndex
@@ -647,11 +645,6 @@ async function restoreProject(data, files, title) {
     }
     if (typeof data.settings.dimFrameVisible === 'boolean') {
       setDimFrameVisible(data.settings.dimFrameVisible);
-    }
-    if (typeof data.settings.arLegendVisible === 'boolean') {
-      state.arLegendVisible = data.settings.arLegendVisible;
-      syncArMenuButton();
-      updateArHud();
     }
   }
 

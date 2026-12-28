@@ -27,7 +27,7 @@ import {
   resetSlope,
   cancelSlopeCalibration
 } from './ground.js';
-import { updateArPanel, toggleArLegend } from './hud.js';
+import { updateArPanel } from './hud.js';
 import {
   syncUIWithSelectedPart,
   flashSelectedParts,
@@ -340,7 +340,6 @@ document.querySelectorAll('.themeBtn').forEach((btn) => {
   btn.addEventListener('click', () => setTheme(btn.dataset.themeKey));
 });
 dom.dimFrameBtn.addEventListener('click', () => setDimFrameVisible(!state.dimFrameVisible));
-dom.legendBtn.addEventListener('click', toggleArLegend);
 dom.bgGreen.addEventListener('click', () => setVrKeyColorHex('#00ff00'));
 dom.bgBlack.addEventListener('click', () => setVrKeyColorHex('#000000'));
 dom.xrButton.addEventListener('click', startXRSession);

@@ -1,5 +1,5 @@
 import { state, dom } from './state.js';
-import { getKeyHelp } from './keys.js';
+import { DESKTOP_HELP, TOUCH_HELP } from './keys.js';
 import { isTouchLayout } from './layout.js';
 
 // ==========================================================================
@@ -15,12 +15,11 @@ export function onPageChange(callback) {
   listeners.push(callback);
 }
 
-const isAvailable = tab => !(state.customerMode && tab.classList.contains('expert-only'))
-  && !(isTouchLayout() && tab.classList.contains('desktop-only'));
+const isAvailable = tab => !(state.customerMode && tab.classList.contains('expert-only'));
 
 export function showPage(key) {
   const requested = tabs.find(tab => tab.dataset.page === key);
-  // Im Kundenmodus und in der Touch-Ansicht gibt es nicht alle Seiten
+  // Im Kundenmodus gibt es nicht alle Seiten
   const active = isAvailable(requested) ? requested : tabs.find(tab => tab.dataset.page === 'stone');
   currentPage = active.dataset.page;
   if (currentPage === 'keys') renderKeysPage();
@@ -42,13 +41,7 @@ export function refreshPages() {
 }
 
 function renderKeysPage() {
-  const help = getKeyHelp();
-  const sections = [
-    ['Linker Controller', help.left],
-    ['Rechter Controller', help.right],
-    ['Beide Controller', help.both],
-    ['PC', help.pc]
-  ];
+  const sections = isTouchLayout() ? TOUCH_HELP : DESKTOP_HELP;
   dom.keysPage.replaceChildren(...sections.map(([title, rows]) => {
     const section = document.createElement('div');
     section.className = 'key-section';

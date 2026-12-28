@@ -262,12 +262,7 @@ p.note {
 
 #page-keys:not([hidden]) {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px 24px;
-}
-
-.key-section:nth-child(n + 3) {
-  grid-column: 1 / -1;
+  gap: 12px;
 }
 
 .key-section h2 {
@@ -591,9 +586,6 @@ dialog h2 {
     flex-basis: 100%;
   }
 
-  #page-keys:not([hidden]) {
-    grid-template-columns: 1fr;
-  }
 
   #xrButton {
     right: 10px;

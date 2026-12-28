@@ -1,11 +1,11 @@
 import { state } from './state.js';
 
 // ==========================================================================
-// Tastenbelegung: gemeinsame Quelle für Brillenmenü, Infoleiste und PC-Menü
+// Tastenbelegung je Gerät: Controller fürs Brillenmenü, Maus/Tastatur oder Finger fürs Menü der Webseite
 // ==========================================================================
-export function getKeyHelp() {
+export function getControllerHelp() {
   const gripText = state.positionLocked
-    ? 'Gesperrt (Seite „Aufstellung“)'
+    ? 'Gesperrt (Seite „Positionierung“)'
     : (state.plumbLockEnabled ? 'Modell auf dem Boden schieben, drehen' : 'Modell frei heben, drehen, neigen');
   return {
     left: [
@@ -13,14 +13,14 @@ export function getKeyHelp() {
       ['Stick drücken', 'Menü zeigen / nur Modell'],
       ['Kreuz unten', 'Maßrahmen an / aus'],
       ['Kreuz oben, seitlich', state.variants.length > 1 ? 'Nächste Variante' : 'Nächstes Material'],
-      ['… 0,6 s halten', 'Rückgängig']
+      ['Kreuz oben 0,6 s halten', 'Rückgängig']
     ],
     right: [
       ['Stick', 'Drehen, frei auch neigen'],
       ['Stick drücken', 'Nächstes Bauteil'],
       ['A', 'Maserung +45°'],
       ['Y (auch X / B)', 'Nächste Bearbeitung'],
-      ['… 0,6 s halten', 'Lotrecht ↔ Frei im Raum']
+      ['Y 0,6 s halten', 'Lotrecht ↔ Frei im Raum']
     ],
     both: [
       ['Grip halten', gripText],
@@ -29,16 +29,33 @@ export function getKeyHelp() {
       ['Trigger 0,6 s / 2×', 'Modell 1,2 m vor dir absetzen'],
       ['Menü verschieben', 'Freie Fläche anvisieren, Trigger oder Grip halten | Stick: Abstand'],
       ['Gefälle messen', '3 Bodenpunkte mit dem Controller berühren, je Trigger drücken']
-    ],
-    pc: [
-      ['V', 'Nächste Variante'],
-      ['K', 'Kundenmodus / Werkstattmodus'],
-      ['Strg+Z', 'Rückgängig'],
-      ['Esc', 'Inschrift: Platzieren abbrechen oder Bearbeiten beenden'],
-      ['Klick auf den Stein', 'Bauteil auswählen, auf der Seite „Inschrift“ auch Inschriften']
     ]
   };
 }
+
+export const DESKTOP_HELP = [
+  ['Tastatur', [
+    ['V', 'Nächste Variante'],
+    ['K', 'Kundenmodus / Werkstattmodus'],
+    ['Strg+Z', 'Rückgängig'],
+    ['Esc', 'Inschrift: Platzieren abbrechen oder Bearbeiten beenden']
+  ]],
+  ['Maus', [
+    ['Klick auf den Stein', 'Bauteil auswählen, auf der Seite „Inschrift“ auch Inschriften'],
+    ['Linke Taste ziehen', 'Ansicht drehen'],
+    ['Rechte Taste ziehen', 'Ansicht verschieben'],
+    ['Mausrad', 'Vergrößern / verkleinern']
+  ]]
+];
+
+export const TOUCH_HELP = [
+  ['Finger', [
+    ['Auf den Stein tippen', 'Bauteil auswählen, auf der Seite „Inschrift“ auch Inschriften'],
+    ['Ein Finger ziehen', 'Ansicht drehen'],
+    ['Zwei Finger ziehen', 'Ansicht verschieben'],
+    ['Zwei Finger spreizen', 'Vergrößern / verkleinern']
+  ]]
+];
 
 // Kurzfassung für die Infoleiste über dem Brillenmenü (zwei Zeilen)
 export function getKeySummary() {

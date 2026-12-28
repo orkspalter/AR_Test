@@ -60,10 +60,10 @@
       <button type="button" role="tab" id="tab-models" data-page="models" aria-controls="page-models">Modelle</button>
       <button type="button" role="tab" id="tab-stone" data-page="stone" aria-controls="page-stone">Material</button>
       <button type="button" role="tab" id="tab-variants" data-page="variants" aria-controls="page-variants">Varianten</button>
-      <button type="button" role="tab" id="tab-placement" data-page="placement" aria-controls="page-placement">Aufstellung</button>
+      <button type="button" role="tab" id="tab-placement" data-page="placement" aria-controls="page-placement">Positionierung</button>
       <button type="button" role="tab" id="tab-light" data-page="light" aria-controls="page-light">Licht</button>
       <button type="button" role="tab" id="tab-inscription" data-page="inscription" aria-controls="page-inscription" class="expert-only">Inschrift</button>
-      <button type="button" role="tab" id="tab-keys" data-page="keys" aria-controls="page-keys" class="expert-only desktop-only">Tasten</button>
+      <button type="button" role="tab" id="tab-keys" data-page="keys" aria-controls="page-keys" class="expert-only">Tasten</button>
     </div>
 
     <div class="pages">
@@ -178,7 +178,7 @@
         <p class="note expert-only">Material und Bearbeitung ändern immer die markierte Variante. Schnell umschalten: Taste V.</p>
       </section>
 
-      <!-- Aufstellung (beide Modi) -->
+      <!-- Positionierung (beide Modi) -->
       <section id="page-placement" role="tabpanel" aria-labelledby="tab-placement" hidden>
         <div class="row" role="group" aria-labelledby="modeLabel">
           <span class="label" id="modeLabel">Modus</span>
@@ -206,7 +206,6 @@
           <span class="label" id="viewLabel">Anzeige</span>
           <button type="button" id="dimFrameBtn" class="active">Maßrahmen: AN</button>
           <button type="button" id="groundClipBtn" class="active" title="Schneidet versenkte Teile sauber an der Bodenebene ab">Bodenschnitt: AN</button>
-          <button type="button" id="legendBtn" class="expert-only desktop-only" title="Menü in der Brille beim Start zeigen">Brillenmenü: AUS</button>
         </div>
       </section>
 
@@ -324,7 +323,7 @@
         </div>
       </section>
 
-      <!-- Tasten (Werkstatt): Inhalt aus js/keys.js, gemeinsam mit dem Brillenmenü -->
+      <!-- Tasten (Werkstatt): Inhalt je nach Gerät aus js/keys.js -->
       <section id="page-keys" role="tabpanel" aria-labelledby="tab-keys" hidden></section>
     </div>
 
@@ -366,7 +365,7 @@
     <form method="dialog">
       <h2 id="newProjectDialogTitle">Neues Projekt beginnen?</h2>
       <div id="newProjectDialogText" class="dialog-text">
-        <p>Modell, Material, Varianten, Inschriften, Aufstellung und Licht werden zurückgesetzt.</p>
+        <p>Modell, Material, Varianten, Inschriften, Positionierung und Licht werden zurückgesetzt.</p>
         <p id="newProjectDialogHint"></p>
       </div>
       <div class="dialog-actions">

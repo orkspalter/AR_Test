@@ -66,7 +66,6 @@ export const dom = Object.freeze({
   dimFrameBtn: document.getElementById('dimFrameBtn'),
   variantButtons: document.getElementById('variantButtons'),
   offlineInfo: document.getElementById('offlineInfo'),
-  legendBtn: document.getElementById('legendBtn'),
   bgGreen: document.getElementById('bgGreen'),
   bgBlack: document.getElementById('bgBlack'),
   statusLine: document.getElementById('statusLine'),
@@ -125,7 +124,7 @@ export const state = {
   variants: [], // { name, parts }; parts = null bei der aktiven Variante (siehe variants.js)
   activeVariant: null,
   dimFrameVisible: true,
-  arLegendVisible: false,
+  arLegendVisible: true,
   plumbLockEnabled: true,
   positionLocked: false,
   customerMode: false,

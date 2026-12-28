@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { getKeySummary } from './keys.js';
 import { FINISH_PRESETS, MAX_UNDO_STEPS, drawRoundedRect } from './config.js';
-import { state, dom, getPrimaryPart } from './state.js';
+import { state, getPrimaryPart } from './state.js';
 import { scene, renderer, getActiveLightingLabel } from './scene.js';
 import { getSlopeSummaryText } from './ground.js';
 import { setInscriptionPlaceMode, syncInscriptionFrame } from './inscription-editor.js';
@@ -120,24 +120,28 @@ function hideDimFrame() {
   setDimFrameVisible(false);
 }
 
-// Sitzungsstart ohne Menü: gleich nur das Modell zeigen
-export function beginArPanel() {
+let menuVisibleBeforeHandheld = null;
+
+// Ohne Controller (AR am Handy) ist das Menü nicht bedienbar und bleibt aus. In der Brille gilt die letzte Wahl.
+export function beginArPanel(isHandheld) {
+  if (isHandheld) {
+    menuVisibleBeforeHandheld = state.arLegendVisible;
+    state.arLegendVisible = false;
+  }
   if (!state.arLegendVisible) hideDimFrame();
 }
 
 export function endArPanel() {
   arPanelGroup.visible = false;
+  if (menuVisibleBeforeHandheld !== null) {
+    state.arLegendVisible = menuVisibleBeforeHandheld;
+    menuVisibleBeforeHandheld = null;
+  }
   restoreDimFrame();
-}
-
-export function syncArMenuButton() {
-  dom.legendBtn.classList.toggle('active', state.arLegendVisible);
-  dom.legendBtn.textContent = `Brillenmenü: ${state.arLegendVisible ? 'AN' : 'AUS'}`;
 }
 
 export function toggleArLegend() {
   state.arLegendVisible = !state.arLegendVisible;
-  syncArMenuButton();
   if (state.arLegendVisible) {
     restoreDimFrame();
   } else if (renderer.xr.isPresenting) {

@@ -49,6 +49,7 @@ import {
   setDimFrameVisible,
   setPlumbLock
 } from './models.js';
+import { isTouchLayout } from './layout.js';
 import { setTileSizeMeters, rotateUVGrain, applyFinish, applyLibraryPreset } from './materials.js';
 import { pushUndoSnapshot, undoLastAction } from './project.js';
 import { selectNextVariant } from './variants.js';
@@ -176,6 +177,12 @@ export async function initXRButton() {
   dom.xrButton.disabled = false;
 }
 
+// AR am Handy oder Tablet: Bildschirm statt Brille
+function isHandheldSession(session) {
+  if (session.interactionMode) return session.interactionMode === 'screen-space';
+  return state.xrMode === 'immersive-ar' && isTouchLayout();
+}
+
 export async function startXRSession() {
   try {
     const session = await navigator.xr.requestSession(state.xrMode, {
@@ -189,7 +196,7 @@ export async function startXRSession() {
       renderer.setClearAlpha(1);
     }
     await renderer.xr.setSession(session);
-    beginArPanel();
+    beginArPanel(isHandheldSession(session));
     session.addEventListener('end', () => {
       applyDesktopBackground();
       handleResize();
@@ -716,7 +723,7 @@ export function handleXRGamepads(dt) {
   if (leftX && !prevLeftX) setDimFrameVisible(!state.dimFrameVisible);
 
   // Taste Y (Steam Frame: Steuerkreuz oben / links / rechts): kurz = nächste Variante, bei nur einer nächstes Material | 0,6 s halten = Rückgängig (Undo)
-  updateHoldButton(holdButtons.leftY, leftY, `Halten für Undo (${state.undoStack.length}/${MAX_UNDO_STEPS})...`, () => {
+  updateHoldButton(holdButtons.leftY, leftY, `Halten für Rückgängig (${state.undoStack.length}/${MAX_UNDO_STEPS})...`, () => {
     if (state.variants.length > 1) selectNextVariant();
     else if (state.stoneLibrary.length > 0) applyLibraryPreset(state.currentLibIndex + 1);
   }, undoLastAction);

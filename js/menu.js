@@ -24,7 +24,7 @@ import {
 import { performTriggerReset, setPositionLocked, togglePlacementMode } from './xr.js';
 import { toggleArLegend, updateArHud } from './hud.js';
 import { getLibraryNotice, getModelTile, showLibraryModel } from './library.js';
-import { getKeyHelp } from './keys.js';
+import { getControllerHelp } from './keys.js';
 import { drawInscriptionPage, drawKeyboardPage } from './menu-inscription.js';
 import { leaveInscriptionPage } from './inscription-editor.js';
 
@@ -239,7 +239,7 @@ const PAGES = {
   stone: { title: 'Material', draw: drawStonePage },
   stones: { parent: 'stone', draw: drawStonesPage },
   variants: { title: 'Varianten', draw: drawVariantsPage },
-  placement: { title: 'Aufstellung', draw: drawPlacementPage },
+  placement: { title: 'Positionierung', draw: drawPlacementPage },
   light: { title: 'Licht', draw: drawLightPage },
   inscription: { title: 'Inschrift', draw: drawInscriptionPage },
   keyboard: { parent: 'inscription', draw: drawKeyboardPage },
@@ -419,6 +419,7 @@ function drawPlacementPage() {
 
   drawButtonRow(4, 'Anzeige', [
     ['dims', `Maßrahmen: ${state.dimFrameVisible ? 'AN' : 'AUS'}`, () => setDimFrameVisible(!state.dimFrameVisible), { active: state.dimFrameVisible }],
+    ['legend', `Brillenmenü: ${state.arLegendVisible ? 'AN' : 'AUS'}`, toggleArLegend, { active: state.arLegendVisible }],
     ['reset', 'Vor mir absetzen', performTriggerReset, { enabled: !locked }]
   ]);
 }
@@ -439,14 +440,14 @@ function drawLightPage() {
 }
 
 function drawKeysPage() {
-  const help = getKeyHelp();
+  const help = getControllerHelp();
   const columns = [['Linker Controller', help.left], ['Rechter Controller', help.right]];
   columns.forEach(([title, rows], column) => {
     const x = 40 + column * 575;
     drawText(title, x, 262, { font: 'bold 27px sans-serif', color: panelColors.accent });
     rows.forEach(([key, text], i) => {
       drawText(key, x, 312 + i * 44, { font: 'bold 21px sans-serif' });
-      drawText(text, x + 225, 312 + i * 44, { font: '21px sans-serif', maxWidth: 325 });
+      drawText(text, x + 262, 312 + i * 44, { font: '21px sans-serif', maxWidth: 293 });
     });
   });
 
@@ -488,9 +489,15 @@ function drawMenu() {
 
   const tabs = Object.entries(PAGES).filter(([, page]) => !page.parent);
   const currentTab = getTab(currentPage);
-  const tabWidth = (MENU_WIDTH - 80 - GAP * (tabs.length - 1)) / tabs.length;
+  // Breite nach Textlänge, der übrige Platz wird gleichmäßig verteilt
+  ctx.font = 'bold 23px sans-serif';
+  const textWidths = tabs.map(([, page]) => ctx.measureText(page.title).width);
+  const padding = (MENU_WIDTH - 80 - GAP * (tabs.length - 1) - textWidths.reduce((sum, w) => sum + w, 0)) / tabs.length;
+  let tabX = 40;
   tabs.forEach(([key, page], i) => {
-    addButton(`page-${key}`, page.title, 40 + i * (tabWidth + GAP), 148, tabWidth, 72, () => openMenuPage(key), { active: currentTab === key, fontSize: 23 });
+    const tabWidth = textWidths[i] + padding;
+    addButton(`page-${key}`, page.title, tabX, 148, tabWidth, 72, () => openMenuPage(key), { active: currentTab === key, fontSize: 23 });
+    tabX += tabWidth + GAP;
   });
 
   PAGES[currentPage].draw();
