@@ -78,6 +78,6 @@ Zum Entfernen den Eintrag aus der Liste löschen und die zugehörigen Dateien im
 - Veröffentlichte Seite: höchstens 1 GB
 - Einzelne Datei: höchstens 100 MB, beim Hochladen im Browser 25 MB
 
-Der Export verkleinert Texturen auf 2048 Pixel und speichert sie als WebP. Modelle werden unverändert übernommen.
+Der Export speichert Texturen als WebP mit höchstens 2048 Pixeln. Farbtexturen ab 100 cm Kachelgröße behalten bis zu 4096 Pixel, damit große Platten auch aus der Nähe scharf bleiben. Deshalb die Kachelgröße vor dem Export einstellen. Kleinere Bilder werden nicht vergrößert, Modelle unverändert übernommen.
 
 Alles in diesem Repository ist öffentlich. Kundenbezogene Modelle gehören in die Projektdatei, nicht in die Bibliothek.

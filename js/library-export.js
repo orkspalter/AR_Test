@@ -15,6 +15,9 @@ import { showProjectNotice } from './notice.js';
 // und wird entpackt auf GitHub hochgeladen (siehe BIBLIOTHEK.md).
 // ==========================================================================
 const TEXTURE_PX = 2048;
+// Auf großen Kacheln verteilen sich die Pixel auf mehr Fläche, in der Brille wirkte der Stein aus der Nähe weich
+const LARGE_TILE_CM = 100;
+const LARGE_TILE_TEXTURE_PX = 4096;
 const PREVIEW_PX = 192;
 const COLOR_QUALITY = 0.85;
 const DATA_QUALITY = 0.92; // Kompressionsfehler in Normal-Maps wären als Wellen im Glanz sichtbar
@@ -75,8 +78,10 @@ export function exportStone() {
 
     const id = slugify(name, 'stein');
     const folder = `steine/${id}`;
+    const tileCm = Math.round(part.tileSizeMeters * 100);
+    const colorPx = tileCm >= LARGE_TILE_CM ? LARGE_TILE_TEXTURE_PX : TEXTURE_PX;
     const files = [
-      { name: `${folder}/farbe.webp`, blob: await toWebp(map.image, TEXTURE_PX, COLOR_QUALITY) },
+      { name: `${folder}/farbe.webp`, blob: await toWebp(map.image, colorPx, COLOR_QUALITY) },
       { name: `${folder}/vorschau.webp`, blob: await toWebp(map.image, PREVIEW_PX, COLOR_QUALITY) }
     ];
     const entry = { id, name, color: `./${folder}/farbe.webp`, preview: `./${folder}/vorschau.webp` };
@@ -91,7 +96,7 @@ export function exportStone() {
         entry.maps[finishKey] = { ...entry.maps[finishKey], [name]: `./${file}` };
       }
     }
-    entry.tileCm = Math.round(part.tileSizeMeters * 100);
+    entry.tileCm = tileCm;
     entry.finish = part.finishKey;
     if (part.wrapMode === THREE.MirroredRepeatWrapping) entry.wrap = 'mirror';
     await downloadEntry('steine', entry, files);

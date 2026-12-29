@@ -22,6 +22,7 @@ Nur ein Bereich: `npm test -- rueckgaengig`
 | `brille.spec.js` | AR-Sitzung mit simulierter Brille: Start, Zeichnen, Greifen, Brillenmenü, Ende |
 | `dateien.spec.js` | Offline-Liste in `sw.js`, Module ohne Ringabhängigkeit, `steine.json`, `modelle.json` |
 | `module.spec.js` | ZIP-Archiv, Kamera aus dem Foto |
+| `export.spec.js` | Auflösung der Texturen beim Export für die Bibliothek |
 | `modelle.spec.js` | Maße, Maßwarnung, Rückfrage beim Modellwechsel |
 | `projekt.spec.js` | Speichern, Laden, ältere Projektdateien, automatisches Sichern |
 | `rueckgaengig.spec.js` | Jeder Schritt stellt den Stand genau wieder her |
